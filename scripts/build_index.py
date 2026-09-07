@@ -27,21 +27,35 @@ APPENDICES = [
     ("PL8", SOURCE_DIR / "PL8-TT38-9947.pdf", "Định mức chi phí quản lý dự án và tư vấn xây dựng"),
 ]
 
+OFFICIAL_URLS = {
+    "PL1": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/38.2026.tt-bxd-pl1dmdtkhaosat_signed1.pdf",
+    "PL2": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/38.2026.tt-bxd-pl2dmdtxaydung_signed1.pdf",
+    "PL3": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/38.2026.tt-bxd-pl3dmdtlapdathtkt_signed1.pdf",
+    "PL4": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/38.2026.tt-bxd-pl4dmdtldthietbi_signed1.pdf",
+    "PL5": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/38.2026.tt-bxd-pl5dmdtthinghiem_signed1.pdf",
+    "PL6": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/38.2026.tt-bxd-pl6dmdtsuachua_signed1.pdf",
+    "PL7": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/38.2026.tt-bxd-pl7dmdtvatlieu_signed1.pdf",
+    "PL8": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/38.2026.tt-bxd-pl8dmqldavatvxd_signed1.pdf",
+}
+
 # PL1-PL6 use letter prefixes (AA.11100, AB.1111...).
 # PL7 uses numeric section prefixes 11-17. Appendix-specific patterns prevent
 # scales / decimals such as 1.000, 0.526 or 21.000 from becoming fake codes.
 ANY_CODE_RE = re.compile(r"\b(?:[A-Z]{1,4}|\d{1,3})\.\d{3,7}\b")
 LETTER_CODE_RE = re.compile(r"\b[A-Z]{1,4}\.\d{3,7}\b")
 PL7_CODE_RE = re.compile(r"\b1[1-7]\.\d{4,6}\b")
-PL8_TABLE_RE = re.compile(r"^BẢNG\s+(\d+(?:\.\d+)*[A-Z]?)\s*:\s*(.*)$", re.IGNORECASE)
+PL8_TABLE_RE = re.compile(
+    r"^BẢNG\s+((?:\d+(?:\.\d+)*[A-Z]?|[A-ZĐ]{2,5}\d+))\s*(?::\s*(.*))?$",
+    re.IGNORECASE,
+)
 
 
 def code_re_for(appendix: str) -> re.Pattern[str]:
     if appendix == "PL7":
         return PL7_CODE_RE
     if appendix == "PL8":
-        # PL8 is indexed by table identifiers (Bảng 1.1, Bảng 2.1, Bảng 2.4...), not AA.11100-style codes.
-        return re.compile(r"\bBảng\s+\d+(?:\.\d+)*[A-Za-z]?\b", re.IGNORECASE)
+        # PL8 includes numbered tables and official alphanumeric tables such as DD1, CN1 and HTKT2.
+        return re.compile(r"\bBảng\s+(?:\d+(?:\.\d+)*[A-Za-z]?|[A-ZĐ]{2,5}\d+)\b", re.IGNORECASE)
     return LETTER_CODE_RE
 CHAPTER_RE = re.compile(r"^CHƯƠNG\s+([IVXLCDM]+|\d+)\b", re.IGNORECASE)
 SPACE_RE = re.compile(r"\s+")
@@ -200,7 +214,8 @@ def build() -> dict:
                         continue
                     token = table_match.group(1)
                     code = f"Bảng {token}"
-                    title_parts = [clean_line(table_match.group(2))] if clean_line(table_match.group(2)) else []
+                    heading_tail = clean_line(table_match.group(2) or "")
+                    title_parts = [heading_tail] if heading_tail else []
                     for nxt in lines[i + 1 : i + 4]:
                         nxt = clean_line(nxt)
                         if not nxt:
@@ -319,6 +334,7 @@ def build() -> dict:
                 "id": appendix,
                 "title": appendix_title,
                 "filename": str(filename).replace('\\', '/'),
+                "officialUrl": OFFICIAL_URLS.get(appendix, ""),
                 "pages": len(doc),
                 "records": len(appendix_records),
                 "groups": main_count,

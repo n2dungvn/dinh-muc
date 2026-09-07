@@ -23,7 +23,7 @@ Pipeline chỉ đọc 08 file trong `source_tt38_9947/`:
 7. `PL7-TT38-9947.pdf` — 2,366,666 bytes — SHA-256 `de6c99f53053abf453b1dcf20e4790f92b3d79f5cd22e621fe2ddfe0fb6672d4`
 8. `PL8-TT38-9947.pdf` — 1,006,971 bytes — SHA-256 `74738c35c1da28e78cf78903c280efb69d287295c7f88c49b70f75c3d0d9fbbf`
 
-Chi tiết provenance và URL mirror được lưu tại `source_tt38_9947/SOURCE.md`. Mỗi lần build, checksum và dung lượng của từng PDF tiếp tục được ghi vào metadata JSON.
+Chi tiết provenance được lưu tại `source_tt38_9947/SOURCE.md`. Ngày 07/09/2026, cả 08 file local đã được đối chiếu SHA-256 với các file đính kèm trực tiếp trên `datafiles.chinhphu.vn` và **trùng byte-for-byte 8/8**. URL Chính phủ, checksum và dung lượng từng PDF được ghi vào metadata JSON.
 
 ## Phạm vi 08 phụ lục
 
@@ -36,22 +36,22 @@ Chi tiết provenance và URL mirror được lưu tại `source_tt38_9947/SOURC
 7. PL7 — Định mức sử dụng vật liệu xây dựng.
 8. PL8 — Định mức chi phí quản lý dự án và tư vấn xây dựng.
 
-PL8 tra theo số bảng chính thức như `Bảng 1.1`, `Bảng 2.1`, `Bảng 2.4`. Bộ TT38 hiện hành có `Bảng 1.1` và `Bảng 2.1` đến `Bảng 2.26`.
+PL8 tra theo toàn bộ số bảng chính thức: `Bảng 1.1`, `Bảng 2.1` đến `Bảng 2.26`, cùng 06 bảng chữ `Bảng DD1`, `Bảng CN1`, `Bảng CN2`, `Bảng TL1`, `Bảng HTKT1`, `Bảng HTKT2`.
 
 ## Database hiện tại
 
 Kết quả full rebuild từ 08 PDF TT38/CV9947:
 
-- **5.998** mã/bảng tra cứu duy nhất.
-- **6.001** record sau khi giữ riêng 3 mã trùng thực sự trong cùng bảng.
+- **13.832** mã/bảng tra cứu duy nhất.
+- **13.835** record, trong đó **7.828** record là mã đầy đủ được phục hồi từ hậu tố cột của bảng nguồn.
 - **1.889** trang PDF.
 - **2.880** bảng hình học được nhận dạng.
-- **3.435** record có dòng mã khớp trực tiếp trong bảng.
-- **5.971** record có bảng trên trang nguồn.
-- **27** bảng định mức chi phí của PL8.
+- **11.408** record có dòng/mã nguồn gắn trực tiếp với bảng.
+- **13.805** record có bảng trên trang nguồn.
+- **33** bảng định mức chi phí của PL8.
 - **0** tiêu đề generic sau chuẩn hóa.
 
-Mã trùng được giữ riêng: `BD.29100`, `11.12129`, `12.32501`. Các mã nghi ngờ/lệch chuỗi chỉ được gắn warning để người dùng đối chiếu, không tự sửa dữ liệu nguồn.
+Các mã runtime có nhiều occurrence được giữ riêng chỉ còn: `BD.29100`, `11.12129`, `12.32501`. Trường hợp subgroup như `AF.61740` được xác định bằng vị trí tiêu đề ngay trước bảng; hậu tố in lại `11/12` được lưu ở `sourceVariantSuffix` nhưng mã tra cứu đúng là `AF.61741/42`. Các mã nghi ngờ/lệch chuỗi khác chỉ được gắn warning để người dùng đối chiếu, không tự sửa dữ liệu nguồn.
 
 ## Kiến trúc
 
@@ -60,7 +60,7 @@ Mã trùng được giữ riêng: `BD.29100`, `11.12129`, `12.32501`. Các mã n
 - `data/index.json`: chỉ mục runtime.
 - `data/details-PL1.json` ... `data/details-PL8.json`: text trang và bảng hình học.
 - `scripts/build_index.py`: đọc 08 PDF TT38/CV9947, tạo record thô và checksum.
-- `scripts/build_structured_data.py`: nhận dạng bảng, chuẩn hóa tiêu đề/chương, tạo runtime data.
+- `scripts/build_structured_data.py`: nhận dạng bảng theo geometry PDF, căn các dòng hao phí theo tọa độ dọc, phục hồi mã đầy đủ từ hậu tố cột + context subgroup, chấm chất lượng title để tránh lấy thành phần hao phí làm tên công tác, chuẩn hóa chương và tạo runtime data.
 - `scripts/build_standalone_html.py`: đóng gói toàn bộ ứng dụng vào `Tra_cuu_dinh_muc.html`.
 
 ## Rebuild database
@@ -102,5 +102,6 @@ Mở `http://localhost:3000`.
 ## Nguyên tắc sử dụng
 
 - Luôn rebuild từ `source_tt38_9947/`; không fallback sang `source_vbhn36/` hay PDF 2021.
+- Mã đầy đủ như `CA.11110` được suy ra có cấu trúc từ mã hàng + hậu tố chính thức ở cột bảng, kèm `baseCode`, hậu tố, cột nguồn và phương pháp mapping để audit lại.
 - Không tự sửa mã hoặc số liệu nghi ngờ trong tài liệu nguồn; chỉ cảnh báo để đối chiếu.
 - Khi dùng cho hồ sơ chính thức, vẫn cần kiểm tra văn bản và tài liệu pháp lý có hiệu lực tại thời điểm áp dụng.

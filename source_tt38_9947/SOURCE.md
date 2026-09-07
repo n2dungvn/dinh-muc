@@ -7,11 +7,15 @@
 - Official TT38 metadata page: https://moc.gov.vn/pl/Pages/ChiTietVanBan.aspx?TypeVB=1&vID=742
 - Government-hosted copy of Công văn 9947/BXD-VPB: https://vpubnd.daklak.gov.vn/CMS/Content/VanBan/2026/7.2026/9947-BXD-VP.pdf
 
-## Replacement appendix mirrors used for this rebuild
+## Official source verification
 
-These URLs are mirrors of the replacement appendices referenced with CV9947. Legal authority comes from TT38 + CV9947; the local files are pinned by SHA-256 below so future rebuilds are reproducible.
+On 07/09/2026 the eight local PDFs were downloaded again from the Government legal-document file host `datafiles.chinhphu.vn` and compared byte-for-byte by SHA-256. **All 8/8 hashes are identical to the local files in this project.** The project therefore treats the Government-hosted files as the canonical download source; the historical mirror URLs below are retained only for provenance.
 
-The mirror host is **not** the issuing authority. The current audit confirms the PDFs identify themselves as Phụ lục I-VIII of 38/2026/TT-BXD and their pinned local hashes are stable, while Công văn 9947 independently confirms that I-VIII were replaced. If Bộ Xây dựng or the national legal database later exposes a directly downloadable official replacement-appendix bundle, byte-for-byte hash comparison against these eight files should be performed and recorded here.
+Official TT38 attachment URLs are stored in `scripts/build_index.py` and copied into each appendix metadata entry as `officialUrl`.
+
+## Historical replacement appendix mirrors used for the original rebuild
+
+These mirror URLs were used to bootstrap the first clean rebuild and are retained for traceability. They are no longer the only provenance basis because the current local files have now been verified byte-for-byte against the Government-hosted attachments.
 
 - PL1: https://cdn.thuviennhadat.vn/upload/hinh-anh-bai-viet/DTTM/2026/PL1-TT-38.pdf
 - PL2: https://cdn.thuviennhadat.vn/upload/hinh-anh-bai-viet/DTTM/2026/PL2-TT-38.pdf

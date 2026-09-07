@@ -42,12 +42,9 @@ def text_from_element(dom: str, element_id: str, closing_tag: str = "div") -> st
     return html.unescape(re.sub(r"\s+", " ", fragment)).strip()
 
 
-def main() -> None:
-    chrome = find_chrome()
-    if chrome is None:
-        raise SystemExit("Chrome/Chromium not found; cannot run standalone browser smoke.")
+def dump_detail(chrome: pathlib.Path, code: str) -> tuple[str, str]:
     shutil.rmtree(PROFILE, ignore_errors=True)
-    url = STANDALONE.resolve().as_uri() + "#code=" + urllib.parse.quote_plus("Bảng 1.1")
+    url = STANDALONE.resolve().as_uri() + "#code=" + urllib.parse.quote_plus(code)
     proc = subprocess.run(
         [
             str(chrome),
@@ -57,7 +54,7 @@ def main() -> None:
             "--no-first-run",
             "--no-default-browser-check",
             f"--user-data-dir={PROFILE}",
-            "--virtual-time-budget=5000",
+            "--virtual-time-budget=6000",
             "--dump-dom",
             url,
         ],
@@ -70,13 +67,44 @@ def main() -> None:
     meta = text_from_element(dom, "topbarMeta")
     detail = text_from_element(dom, "detailPane", "aside")
     shutil.rmtree(PROFILE, ignore_errors=True)
-
     assert proc.returncode == 0, proc.stderr.decode("utf-8", "replace")[-1000:]
     assert "8 phụ lục" in meta and "Lỗi nạp dữ liệu" not in meta, meta
+    return meta, detail
+
+
+def main() -> None:
+    chrome = find_chrome()
+    if chrome is None:
+        raise SystemExit("Chrome/Chromium not found; cannot run standalone browser smoke.")
+
+    _meta, detail = dump_detail(chrome, "Bảng 1.1")
     assert "Bảng 1.1" in detail, detail[:500]
     assert "Định mức chi phí quản lý dự án" in detail, detail[:500]
     assert "PL8" in detail, detail[:500]
-    print("standalone Chrome smoke: OK")
+
+    _meta, detail = dump_detail(chrome, "CA.11110")
+    assert "CA.11110" in detail and "CA.111" in detail, detail[:700]
+    assert "Đào không chống độ sâu từ 0m đến 2m" in detail, detail[:700]
+    assert "Paraphin" in detail and "0,1" in detail, detail[:1000]
+    assert "Mã hàng gốc" in detail and "Hậu tố cột" in detail, detail[:700]
+
+    _meta, detail = dump_detail(chrome, "Bảng DD1")
+    assert "Bảng DD1" in detail and "PL8" in detail, detail[:700]
+
+    _meta, detail = dump_detail(chrome, "Bảng 2.7")
+    assert "Hướng dẫn / ghi chú liên quan" in detail, detail[:1500]
+    assert "55%" in detail and "k = 1,2" in detail, detail[:3000]
+    assert "Mở PDF nguồn chính thức" in detail, detail[:1200]
+
+    _meta, detail = dump_detail(chrome, "Bảng 2.9")
+    assert "Hướng dẫn / ghi chú liên quan" in detail, detail[:1800]
+    assert "≥ 50%" in detail and "Bảng CN2" in detail, detail[:5000]
+
+    _meta, detail = dump_detail(chrome, "AF.61741")
+    assert "AF.61741" in detail and "AF.61740" in detail, detail[:1200]
+    assert "Cốt thép mái cống hộp" in detail, detail[:1200]
+
+    print("standalone Chrome semantic smoke: OK")
 
 
 if __name__ == "__main__":

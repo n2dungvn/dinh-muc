@@ -40,20 +40,21 @@ class DataRegressionTests(unittest.TestCase):
         self.assertEqual(self.meta["replacementDocumentDate"], "2026-06-29")
         self.assertEqual(self.meta["effectiveDate"], "2026-07-01")
         self.assertEqual(len(self.meta["appendices"]), 8)
-        self.assertEqual(self.meta["uniqueCodeCount"], 5998)
-        self.assertEqual(self.meta["recordCount"], 6001)
+        self.assertEqual(self.meta["uniqueCodeCount"], 13832)
+        self.assertEqual(self.meta["recordCount"], 13835)
+        self.assertEqual(self.meta["variantCodeCount"], 7828)
         self.assertEqual(self.meta["pageCount"], 1889)
         self.assertEqual(self.meta["structuredTableCount"], 2880)
         self.assertEqual(self.meta["duplicateTableCodeCount"], 3)
         self.assertEqual(self.meta["genericTitleCount"], 0)
-        self.assertEqual(self.meta["tableRecordCount"], 27)
-        self.assertEqual(self.meta["exactTableRecordCount"], 3435)
-        self.assertEqual(self.meta["pageTableRecordCount"], 5971)
+        self.assertEqual(self.meta["tableRecordCount"], 33)
+        self.assertEqual(self.meta["exactTableRecordCount"], 11408)
+        self.assertEqual(self.meta["pageTableRecordCount"], 13805)
 
     def test_records_per_appendix(self) -> None:
         self.assertEqual(
             Counter(r["appendix"] for r in self.records),
-            Counter({"PL1": 278, "PL2": 2595, "PL3": 751, "PL4": 335, "PL5": 202, "PL6": 694, "PL7": 1119, "PL8": 27}),
+            Counter({"PL1": 713, "PL2": 5913, "PL3": 2893, "PL4": 851, "PL5": 694, "PL6": 1619, "PL7": 1119, "PL8": 33}),
         )
 
     def test_ids_unique_and_known_duplicate_codes_preserved(self) -> None:
@@ -90,7 +91,7 @@ class DataRegressionTests(unittest.TestCase):
 
     def test_pl8_cost_tables_are_searchable_and_linked(self) -> None:
         pl8 = [r for r in self.records if r["appendix"] == "PL8"]
-        self.assertEqual(len(pl8), 27)
+        self.assertEqual(len(pl8), 33)
         self.assertTrue(all(r["kind"] == "table" for r in pl8))
         self.assertTrue(all(r["hasExactTableRow"] and r["hasPageTables"] for r in pl8))
         by_code = {r["code"]: r for r in pl8}
@@ -108,6 +109,7 @@ class DataRegressionTests(unittest.TestCase):
             by_code["Bảng 2.26"]["title"],
             "Định mức chi phí giám sát công tác khảo sát xây dựng",
         )
+        self.assertTrue({"Bảng DD1", "Bảng CN1", "Bảng CN2", "Bảng TL1", "Bảng HTKT1", "Bảng HTKT2"}.issubset(by_code))
 
     def test_source_occurrences_and_pdf_checksums_are_recorded(self) -> None:
         self.assertGreater(self.norms["meta"]["sourceOccurrenceCount"], self.norms["meta"]["recordCount"])
@@ -118,6 +120,70 @@ class DataRegressionTests(unittest.TestCase):
             self.assertGreater(appendix["bytes"], 0)
             self.assertTrue(appendix["filename"].startswith("source_tt38_9947/"))
             self.assertNotIn("source_vbhn36", appendix["filename"])
+            self.assertTrue(appendix["officialUrl"].startswith("https://datafiles.chinhphu.vn/"))
+
+    def test_composed_codes_are_searchable_and_mapped_to_source_columns(self) -> None:
+        by_code = defaultdict(list)
+        for record in self.records:
+            by_code[record["code"]].append(record)
+
+        ca10 = by_code["CA.11110"][0]
+        ca20 = by_code["CA.11120"][0]
+        self.assertEqual((ca10["baseCode"], ca10["variantSuffix"], ca10["sourceColumnIndex"]), ("CA.111", "10", 4))
+        self.assertEqual((ca20["baseCode"], ca20["variantSuffix"], ca20["sourceColumnIndex"]), ("CA.111", "20", 5))
+        self.assertEqual(ca10["variantMapping"], "single-base")
+
+        for code, title in [("AE.12310", "Xây cống"), ("AE.12410", "Xây nút hầm")]:
+            self.assertEqual(len(by_code[code]), 1)
+            self.assertEqual(by_code[code][0]["title"], title)
+            self.assertEqual(by_code[code][0]["variantMapping"], "header-group")
+        self.assertEqual(len(by_code["AK.42110"]), 1)
+
+        self.assertEqual(by_code["AM.11211"][0]["variantMapping"], "cross-product")
+        self.assertEqual(by_code["AM.11212"][0]["variantMapping"], "cross-product")
+
+        # AF.61740 starts a new subgroup on the next table: raw suffixes 11/12
+        # must become subgroup codes 41/42 rather than duplicate AF.61711/12.
+        self.assertEqual(len(by_code["AF.61711"]), 1)
+        self.assertEqual(len(by_code["AF.61712"]), 1)
+        for code, raw_suffix in [("AF.61741", "11"), ("AF.61742", "12")]:
+            self.assertEqual(len(by_code[code]), 1)
+            item = by_code[code][0]
+            self.assertEqual(item["parentCode"], "AF.61740")
+            self.assertEqual(item["contextCode"], "AF.61740")
+            self.assertEqual(item["sourceVariantSuffix"], raw_suffix)
+            self.assertEqual(item["variantMapping"], "context-corrected")
+
+        # Mixed suffix families must never be collapsed by subgroup context.
+        self.assertEqual(len(by_code["AF.81411"]), 1)
+        self.assertEqual(len(by_code["AF.81421"]), 1)
+        self.assertEqual(len(by_code["AF.81431"]), 1)
+        self.assertEqual(len(by_code["SE.44421"]), 1)
+        self.assertEqual(len(by_code["SE.44431"]), 1)
+
+    def test_hao_phi_multiline_cells_are_vertically_aligned(self) -> None:
+        details = json.loads((DATA / "details-PL1.json").read_text(encoding="utf-8"))
+        table = next(t for t in details["pages"]["PL1-p5"]["tables"] if "CA.111" in t.get("codes", []))
+        row = next(r for r in table["rows"] if "CA.111" in r[0])
+        cells = [cell.split("\n") for cell in row]
+        slot = cells[2].index("Paraphin")
+        self.assertEqual(cells[3][slot], "kg")
+        self.assertEqual(cells[4][slot], "0,1")
+        self.assertEqual(cells[5][slot], "0,1")
+
+    def test_work_titles_are_not_resource_names(self) -> None:
+        by_code = {r["code"]: r for r in self.records}
+        self.assertEqual(by_code["CA.111"]["title"], "Đào không chống độ sâu từ 0m đến 2m")
+        self.assertEqual(by_code["CC.111"]["title"], "Độ sâu hố khoan từ 0m đến 10m")
+        self.assertNotEqual(by_code["CA.111"]["title"], "Paraphin kg")
+        self.assertNotEqual(by_code["CC.111"]["title"], "Mũi khoan cái")
+        self.assertIn("VẬN CHUYỂN ĐẤT", by_code["AB.4144"]["title"])
+        self.assertIn("Ôtô tự đổ 12 t", by_code["AB.4144"]["title"])
+        self.assertNotIn("trong phạm vi", by_code["AB.4144"]["title"].lower())
+        self.assertIn("Ôtô tự đổ 22 t", by_code["AB.4145"]["title"])
+        self.assertNotEqual(by_code["AB.4145"]["title"], "≤1000m")
+        self.assertEqual(by_code["AD.122"]["title"], "THI CÔNG LỚP MÓNG CÁT MỊN GIA CỐ XI MĂNG")
+        self.assertEqual(by_code["AB.1341"]["title"], "ĐẮP CÁT CÔNG TRÌNH BẰNG THỦ CÔNG")
 
     def test_chapters_are_canonical_by_appendix_and_ordinal(self) -> None:
         labels: dict[str, set[str]] = defaultdict(set)
@@ -146,9 +212,13 @@ class ParserRegressionTests(unittest.TestCase):
         self.assertEqual(build_index.code_re_for("PL2").findall("AA.11100 11.11534 1.000"), ["AA.11100"])
         self.assertEqual(build_index.code_re_for("PL7").findall("AA.11100 11.115343 21.000 1.000"), ["11.115343"])
         self.assertEqual(build_index.code_re_for("PL8").findall("Bảng 2.1 và Bảng 2.4"), ["Bảng 2.1", "Bảng 2.4"])
+        self.assertEqual(build_index.code_re_for("PL8").findall("Bảng DD1, Bảng CN2 và Bảng HTKT1"), ["Bảng DD1", "Bảng CN2", "Bảng HTKT1"])
         match = build_index.PL8_TABLE_RE.match("Bảng 2.1: Định mức chi phí lập báo cáo")
         self.assertIsNotNone(match)
         self.assertEqual(match.group(1), "2.1")
+        alpha_match = build_index.PL8_TABLE_RE.match("Bảng DD1")
+        self.assertIsNotNone(alpha_match)
+        self.assertEqual(alpha_match.group(1), "DD1")
 
     def test_main_code_detection(self) -> None:
         self.assertTrue(build_index.is_main_code("AA.11100"))
@@ -167,6 +237,26 @@ class ParserRegressionTests(unittest.TestCase):
         rows = [["12.32501", "A"], ["12.32501", "B"]]
         issues = structured.duplicate_code_issues("PL7", rows)
         self.assertTrue(any(issue["code"] == "12.32501" and issue["rowIndexes"] == [0, 1] for issue in issues))
+
+    def test_context_heading_corrects_restarted_variant_suffix(self) -> None:
+        self.assertEqual(structured.contextual_variant_suffix("AF.617", "11", "AF.61740"), ("41", True))
+        self.assertEqual(structured.contextual_variant_suffix("AF.617", "12", "AF.61740"), ("42", True))
+        self.assertEqual(structured.contextual_variant_suffix("AF.617", "21", ""), ("21", False))
+
+    def test_title_quality_rejects_fragments_and_resource_lists(self) -> None:
+        ab4144 = {"code": "AB.4144", "title": "Ôtô tự đổ 12 t ca"}
+        self.assertIn("VẬN CHUYỂN ĐẤT", structured.choose_runtime_title(ab4144, "trong phạm vi", "VẬN CHUYỂN ĐẤT BẰNG Ô TÔ TỰ ĐỔ"))
+        self.assertNotIn("trong phạm vi", structured.choose_runtime_title(ab4144, "trong phạm vi", "VẬN CHUYỂN ĐẤT BẰNG Ô TÔ TỰ ĐỔ"))
+        ad122 = {"code": "AD.122", "title": "Định mức AD.122"}
+        self.assertEqual(
+            structured.choose_runtime_title(ad122, "Vật liệu Xi măng Cát Nhân công Máy thi công", "THI CÔNG LỚP MÓNG CÁT MỊN GIA CỐ XI MĂNG"),
+            "THI CÔNG LỚP MÓNG CÁT MỊN GIA CỐ XI MĂNG",
+        )
+        ab1341 = {"code": "AB.1341", "title": "Cát"}
+        self.assertEqual(
+            structured.choose_runtime_title(ab1341, "Vật liệu Cát Vật liệu khác Nhân công nhóm 1", "ĐẮP CÁT CÔNG TRÌNH BẰNG THỦ CÔNG"),
+            "ĐẮP CÁT CÔNG TRÌNH BẰNG THỦ CÔNG",
+        )
 
 
 if __name__ == "__main__":

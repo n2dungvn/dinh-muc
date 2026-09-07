@@ -48,4 +48,45 @@ const table = { id: 'T1', headerRows: 0, rows: [['11.12129', 'A'], ['11.12129', 
 const rendered = renderStructuredTable(table, '11.12129', 0, 1, 'T1');
 assert.strictEqual((rendered.match(/focus-row/g) || []).length, 1);
 
+const variantTable = { id: 'TV', headerRows: 1, rows: [['Mã', 'I-III', 'IV-V'], ['CA.111', '0,1', '0,1']] };
+const renderedVariant = renderStructuredTable(variantTable, 'CA.111', 0, 1, 'TV', 2);
+assert.strictEqual((renderedVariant.match(/focus-col/g) || []).length, 2);
+assert.ok(renderedVariant.includes('<mark>CA.111</mark>'));
+
+const fakeGuidanceDetails = {
+  pages: {
+    'PL8-p20': { pdfPage: 20, text: 'Bảng 2.7: Định mức chi phí thiết kế', tables: [{ codes: ['Bảng 2.7'] }] },
+    'PL8-p21': { pdfPage: 21, text: 'Hướng dẫn áp dụng bảng 2.7: chi phí bản vẽ thi công bằng 55% và hệ số k = 1,2. Có viện dẫn bảng 2.8 kèm theo Thông tư.', tables: [{ codes: ['Bảng DD1'] }] },
+    'PL8-p22': { pdfPage: 22, text: 'Bảng 2.9: Định mức chi phí thiết kế\nBảng 2.10: Định mức chi phí thiết kế', tables: [{ codes: ['Bảng 2.9'] }, { codes: ['Bảng 2.10'] }] },
+    'PL8-p23': { pdfPage: 23, text: 'Hướng dẫn áp dụng tiếp cho công trình công nghiệp.' },
+    'PL8-p24': { pdfPage: 24, text: 'Quy định hệ số điều chỉnh và trường hợp công trình cáp ngầm.' },
+    'PL8-p25': { pdfPage: 25, text: 'Trường hợp chi phí thiết bị ≥ 50% thì áp dụng bảng 2.9 hoặc bảng 2.10 và cộng phần xác định theo Bảng CN2.' },
+    'PL8-p26': { pdfPage: 26, text: 'Bảng 2.11: Định mức chi phí thiết kế', tables: [{ codes: ['Bảng 2.11'] }] },
+  },
+};
+const guidance = relatedGuidancePages({ kind: 'table', appendix: 'PL8', pdfPage: 20, code: 'Bảng 2.7' }, fakeGuidanceDetails);
+assert.deepStrictEqual(guidance.map(page => page.pdfPage), [21]);
+assert.ok(renderGuidancePages(guidance).includes('55%'));
+const guidance29 = relatedGuidancePages({ kind: 'table', appendix: 'PL8', pdfPage: 22, code: 'Bảng 2.9' }, fakeGuidanceDetails);
+assert.deepStrictEqual(guidance29.map(page => page.pdfPage), [23, 24, 25]);
+const guidance29Html = renderGuidancePages(guidance29);
+assert.ok(guidance29Html.includes('≥ 50%'));
+assert.ok(guidance29Html.includes('Bảng CN2'));
+
+const realIndex = JSON.parse(fs.readFileSync('data/index.json', 'utf8'));
+const realPl8 = JSON.parse(fs.readFileSync('data/details-PL8.json', 'utf8'));
+for (const code of ['Bảng 2.9', 'Bảng 2.10']) {
+  const record = realIndex.records.find(item => item.appendix === 'PL8' && item.code === code);
+  assert.ok(record, `missing ${code}`);
+  const pages = relatedGuidancePages(record, realPl8);
+  assert.deepStrictEqual(pages.map(page => page.pdfPage), [23, 24, 25]);
+  const html = renderGuidancePages(pages);
+  assert.ok(html.includes('≥ 50%'), `${code} missing >=50% guidance`);
+  assert.ok(html.includes('Bảng CN2'), `${code} missing CN2 guidance`);
+}
+
+state.appendixMeta.set('PL8', { officialUrl: 'https://datafiles.chinhphu.vn/example.pdf' });
+const sourceLink = renderSourceLink({ appendix: 'PL8', pdfPage: 20 });
+assert.ok(sourceLink.includes('datafiles.chinhphu.vn/example.pdf#page=20'));
+
 console.log('app logic regression tests: OK');

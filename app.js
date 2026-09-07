@@ -9,6 +9,7 @@
   detailsCache: new Map(),
   legacyPagesById: new Map(),
   appendixTitles: new Map(),
+  appendixMeta: new Map(),
 };
 
 const el = {};
@@ -51,7 +52,7 @@ async function loadData() {
       for (const page of legacy.pages || []) state.legacyPagesById.set(page.id, page);
     }
     state.data = payload;
-    for (const appendix of state.data?.meta?.appendices || []) state.appendixTitles.set(appendix.id, appendix.title);
+    for (const appendix of state.data?.meta?.appendices || []) { state.appendixTitles.set(appendix.id, appendix.title); state.appendixMeta.set(appendix.id, appendix); }
     state.records = (state.data.records || []).map(record => ({
       ...record,
       _titleSearch: normalizeText(record.title),
@@ -67,6 +68,47 @@ async function loadData() {
 }
 
 function appendixTitle(id) { return state.appendixTitles.get(id) || ''; }
+function appendixSourceUrl(id) { return state.appendixMeta.get(id)?.officialUrl || ''; }
+
+function pageStartsNumberedCostTable(page){
+  return (page?.tables||[]).some(table=>(table.codes||[]).some(code=>/^Bảng\s+\d+(?:\.\d+)+\b/i.test(code)));
+}
+
+function relatedGuidancePages(record, detailData) {
+  if(record.kind!=='table') return [];
+  const current=Number(record.pdfPage)||0, needle=normalizeText(record.code), pages=detailData?.pages||{}, candidates=[];
+  const seen=new Set();
+  const addPage=page=>{if(page?.text&&!seen.has(page.pdfPage)){seen.add(page.pdfPage);candidates.push(page);}};
+
+  // Previous pages are included only when they explicitly refer to the current table.
+  for(const offset of [-2,-1]){
+    const page=pages[`${record.appendix}-p${current+offset}`];
+    if(page?.text&&normalizeText(page.text).includes(needle)) addPage(page);
+  }
+
+  // Notes after a PL8 table often continue for several pages. Follow the whole
+  // contiguous guidance block and stop only when the next numbered cost table begins.
+  const pageNumbers=Object.values(pages).map(page=>Number(page.pdfPage)||0).filter(Boolean);
+  const lastPage=pageNumbers.length?Math.max(...pageNumbers):current;
+  for(let pageNumber=current+1;pageNumber<=lastPage;pageNumber++){
+    const page=pages[`${record.appendix}-p${pageNumber}`];
+    if(!page?.text) continue;
+    if(pageStartsNumberedCostTable(page)) break;
+    addPage(page);
+  }
+  return candidates.sort((a,b)=>(Number(a.pdfPage)||0)-(Number(b.pdfPage)||0));
+}
+
+function renderGuidancePages(pages){
+  if(!pages.length)return'';
+  return `<div class="guidance-block"><h3>Hướng dẫn / ghi chú liên quan</h3>${pages.map(page=>`<details class="raw-details guidance-details" open><summary>Trang PDF ${formatNumber(page.pdfPage)} — có viện dẫn mã/bảng đang xem</summary><div class="source-text">${escapeHtml(page.text||'')}</div></details>`).join('')}</div>`;
+}
+
+function renderSourceLink(record){
+  const url=appendixSourceUrl(record.appendix);if(!url)return'';
+  const href=`${url}#page=${encodeURIComponent(record.pdfPage)}`;
+  return `<a class="source-pdf-link" href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">Mở PDF nguồn chính thức tại trang ${formatNumber(record.pdfPage)}</a>`;
+}
 
 function populateAppendices() {
   const appendices = state.data?.meta?.appendices || [];
@@ -182,8 +224,10 @@ async function loadAppendixDetails(appendix) {
 async function showDetail(id,{updateHash=true}={}) {
   const record=state.recordsById.get(id);if(!record)return;if(updateHash)setDeepLink(record);state.selectedId=id;renderResults();el.detailPane.innerHTML=`<div class="detail-loading"><div class="spinner small"></div><span>Đang tải chi tiết ${escapeHtml(record.code)}...</span></div>`;
   try{
-    const detailData=await loadAppendixDetails(record.appendix),page=detailData.pages?.[record.pageId],related=state.records.filter(r=>r.pageId===record.pageId&&r.id!==record.id).slice(0,40),pageTables=page?.tables||[],matchingTables=record.sourceTableId?pageTables.filter(table=>table.id===record.sourceTableId):pageTables.filter(table=>table.codes?.includes(record.code)),displayTables=matchingTables.length?matchingTables:pageTables,issues=collectIssues(record,displayTables);
-    el.detailPane.innerHTML=`<div class="detail-head"><div class="detail-code">${escapeHtml(record.code)}${occurrenceBadge(record)}</div><div class="detail-title">${escapeHtml(record.title)}</div></div>${issues.length?renderIssues(issues):''}<dl class="detail-meta"><dt>Phụ lục</dt><dd>${escapeHtml(record.appendix)} — ${escapeHtml(appendixTitle(record.appendix))}</dd><dt>Loại</dt><dd>${kindLabel(record)}</dd><dt>Trang PDF</dt><dd>${formatNumber(record.pdfPage)}</dd><dt>Chương</dt><dd>${escapeHtml(record.chapter||'—')}</dd>${record.kind==='detail'?'<dt>Nhóm định mức</dt><dd>'+escapeHtml(record.parentCode||'—')+'</dd>':''}${record.sourceOccurrenceCount>1?`<dt>Lần xuất hiện</dt><dd>${formatNumber(record.sourceOccurrence)}/${formatNumber(record.sourceOccurrenceCount)} trong cùng bảng nguồn</dd>`:''}<dt>Bảng dữ liệu</dt><dd>${record.hasExactTableRow?`${displayTables.length} bảng có dòng mã trực tiếp`:record.hasPageTables?`${displayTables.length} bảng trên trang; chưa phát hiện dòng mã trực tiếp`:'Chưa phát hiện bảng trên trang nguồn'}</dd></dl>${displayTables.length?`<div class="structured-block"><h3>Bảng định mức</h3>${displayTables.map((table,index)=>renderStructuredTable(table,record.code,index,record.sourceRowIndex,record.sourceTableId)).join('')}</div>`:''}<details class="raw-details" ${displayTables.length?'':'open'}><summary>Nội dung text trang nguồn</summary><div class="source-text">${escapeHtml(page?.text||'Không có nội dung trang nguồn.')}</div></details>${related.length?`<div class="related-block"><h3>Mã cùng trang</h3><div class="related-list">${related.map(r=>`<button class="related-code ${r.warnings?.length?'has-warning':''}" data-related-id="${escapeAttr(r.id)}">${escapeHtml(r.code)}${r.sourceOccurrenceCount>1?` (${r.sourceOccurrence}/${r.sourceOccurrenceCount})`:''}${r.warnings?.length?' !':''}</button>`).join('')}</div></div>`:''}`;
+    const detailData=await loadAppendixDetails(record.appendix),page=detailData.pages?.[record.pageId],related=state.records.filter(r=>r.pageId===record.pageId&&r.id!==record.id).slice(0,40),pageTables=page?.tables||[],matchingTables=record.sourceTableId?pageTables.filter(table=>table.id===record.sourceTableId):pageTables.filter(table=>table.codes?.includes(record.code)),displayTables=matchingTables.length?matchingTables:pageTables,issues=collectIssues(record,displayTables),guidancePages=relatedGuidancePages(record,detailData),selectedTableCode=record.baseCode||record.code;
+    const variantMeta=record.baseCode?`<dt>Mã hàng gốc</dt><dd>${escapeHtml(record.baseCode)}</dd><dt>Hậu tố cột</dt><dd>${escapeHtml(record.variantSuffix||'—')}</dd>`:'';
+    const sourceLink=renderSourceLink(record);
+    el.detailPane.innerHTML=`<div class="detail-head"><div class="detail-code">${escapeHtml(record.code)}${occurrenceBadge(record)}</div><div class="detail-title">${escapeHtml(record.title)}</div></div>${issues.length?renderIssues(issues):''}<dl class="detail-meta"><dt>Phụ lục</dt><dd>${escapeHtml(record.appendix)} — ${escapeHtml(appendixTitle(record.appendix))}</dd><dt>Loại</dt><dd>${kindLabel(record)}</dd><dt>Trang PDF</dt><dd>${formatNumber(record.pdfPage)}</dd><dt>Chương</dt><dd>${escapeHtml(record.chapter||'—')}</dd>${record.kind==='detail'?'<dt>Nhóm định mức</dt><dd>'+escapeHtml(record.parentCode||'—')+'</dd>':''}${variantMeta}${record.sourceOccurrenceCount>1?`<dt>Lần xuất hiện</dt><dd>${formatNumber(record.sourceOccurrence)}/${formatNumber(record.sourceOccurrenceCount)} trong cùng bảng nguồn</dd>`:''}<dt>Bảng dữ liệu</dt><dd>${record.hasExactTableRow?`${displayTables.length} bảng có dòng mã trực tiếp`:record.hasPageTables?`${displayTables.length} bảng trên trang; chưa phát hiện dòng mã trực tiếp`:'Chưa phát hiện bảng trên trang nguồn'}</dd></dl>${sourceLink?`<div class="source-link-block">${sourceLink}</div>`:''}${displayTables.length?`<div class="structured-block"><h3>Bảng định mức</h3>${displayTables.map((table,index)=>renderStructuredTable(table,selectedTableCode,index,record.sourceRowIndex,record.sourceTableId,record.sourceColumnIndex)).join('')}</div>`:''}${renderGuidancePages(guidancePages)}<details class="raw-details" ${displayTables.length?'':'open'}><summary>Nội dung text trang nguồn</summary><div class="source-text">${escapeHtml(page?.text||'Không có nội dung trang nguồn.')}</div></details>${related.length?`<div class="related-block"><h3>Mã cùng trang</h3><div class="related-list">${related.map(r=>`<button class="related-code ${r.warnings?.length?'has-warning':''}" data-related-id="${escapeAttr(r.id)}">${escapeHtml(r.code)}${r.sourceOccurrenceCount>1?` (${r.sourceOccurrence}/${r.sourceOccurrenceCount})`:''}${r.warnings?.length?' !':''}</button>`).join('')}</div></div>`:''}`;
     el.detailPane.querySelectorAll('[data-related-id]').forEach(btn=>btn.addEventListener('click',()=>showDetail(btn.dataset.relatedId)));if(window.innerWidth<981)el.detailPane.scrollIntoView({behavior:'smooth',block:'start'});
   }catch(error){console.error(error);el.detailPane.innerHTML=`<div class="detail-empty"><strong>Không tải được chi tiết</strong><span>${escapeHtml(error.message||String(error))}</span></div>`;}
 }
@@ -192,7 +236,7 @@ function collectIssues(record,tables){const issues=[...(record.warnings||[])];fo
 
 function renderIssues(issues){return `<div class="warning-panel"><div class="warning-title">⚠ Dữ liệu cần đối chiếu</div>${issues.map(issue=>`<div class="warning-item"><div>${escapeHtml(issue.message||'Phát hiện dữ liệu cần kiểm tra.')}</div>${issue.suggestion?`<div class="warning-suggestion">Gợi ý đối chiếu: <strong>${escapeHtml(issue.suggestion)}</strong> <span>(${escapeHtml(issue.confidence||'review')})</span></div>`:''}</div>`).join('')}<div class="warning-note">Phần mềm không tự sửa mã trong tài liệu gốc.</div></div>`;}
 
-function renderStructuredTable(table,selectedCode,index,sourceRowIndex=null,sourceTableId=null){const rows=table.rows||[];if(!rows.length)return'';const headerRows=Math.max(0,Number(table.headerRows)||0),hasSpecificRow=sourceRowIndex!=null&&(!sourceTableId||table.id===sourceTableId);return `<div class="structured-table-card"><div class="structured-table-label">Bảng ${index+1}</div><div class="structured-table-wrap"><table class="structured-table"><tbody>${rows.map((row,rowIndex)=>`<tr class="${hasSpecificRow?(rowIndex===sourceRowIndex?'focus-row':''):row.some(cell=>cellContainsCode(cell,selectedCode))?'focus-row':''}">${row.map(cell=>{const tag=rowIndex<headerRows?'th':'td';return `<${tag}>${formatCell(cell,selectedCode)}</${tag}>`;}).join('')}</tr>`).join('')}</tbody></table></div></div>`;}
+function renderStructuredTable(table,selectedCode,index,sourceRowIndex=null,sourceTableId=null,sourceColumnIndex=null){const rows=table.rows||[];if(!rows.length)return'';const headerRows=Math.max(0,Number(table.headerRows)||0),hasSpecificRow=sourceRowIndex!=null&&(!sourceTableId||table.id===sourceTableId),hasSpecificColumn=sourceColumnIndex!=null&&(!sourceTableId||table.id===sourceTableId);return `<div class="structured-table-card"><div class="structured-table-label">Bảng ${index+1}</div><div class="structured-table-wrap"><table class="structured-table"><tbody>${rows.map((row,rowIndex)=>`<tr class="${hasSpecificRow?(rowIndex===sourceRowIndex?'focus-row':''):row.some(cell=>cellContainsCode(cell,selectedCode))?'focus-row':''}">${row.map((cell,colIndex)=>{const tag=rowIndex<headerRows?'th':'td',cls=hasSpecificColumn&&colIndex===sourceColumnIndex?' class="focus-col"':'';return `<${tag}${cls}>${formatCell(cell,selectedCode)}</${tag}>`;}).join('')}</tr>`).join('')}</tbody></table></div></div>`;}
 
 function cellContainsCode(value,selectedCode){if(!selectedCode)return false;return new RegExp(`${escapeRegExp(selectedCode)}(?!\\d)`).test(String(value||''));}
 function formatCell(value,selectedCode){let text=escapeHtml(value||'').replace(/\n/g,'<br>');if(selectedCode){const escapedCode=escapeRegExp(escapeHtml(selectedCode));text=text.replace(new RegExp(`${escapedCode}(?!\\d)`,'g'),`<mark>${escapeHtml(selectedCode)}</mark>`);}return text||'&nbsp;';}

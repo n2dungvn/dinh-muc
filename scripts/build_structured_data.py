@@ -30,15 +30,19 @@ APPENDIX_FILES = {
 }
 
 LETTER_CODE_RE = re.compile(r'\b[A-Z]{1,4}\.\d{3,7}\b')
+FULL_LETTER_CODE_RE = re.compile(r'^[A-Z]{1,4}\.\d{5}$')
 PL7_CODE_RE = re.compile(r'\b1[1-7]\.\d{4,6}\b')
-PL8_TABLE_RE = re.compile(r'^BẢNG\s+(\d+(?:\.\d+)*[A-Z]?)\s*:\s*(.*)$', re.IGNORECASE)
+PL8_TABLE_RE = re.compile(
+    r'^BẢNG\s+((?:\d+(?:\.\d+)*[A-Z]?|[A-ZĐ]{2,5}\d+))\s*(?::\s*(.*))?$',
+    re.IGNORECASE,
+)
 
 
 def code_re_for(appendix: str) -> re.Pattern[str]:
     if appendix == 'PL7':
         return PL7_CODE_RE
     if appendix == 'PL8':
-        return re.compile(r'\bBảng\s+\d+(?:\.\d+)*[A-Za-z]?\b', re.IGNORECASE)
+        return re.compile(r'\bBảng\s+(?:\d+(?:\.\d+)*[A-Za-z]?|[A-ZĐ]{2,5}\d+)\b', re.IGNORECASE)
     return LETTER_CODE_RE
 SPACE_RE = re.compile(r'[ \t]+')
 PRIVATE_MAP = str.maketrans({
@@ -59,6 +63,245 @@ def clean_cell(value: object) -> str:
         if line:
             lines.append(line)
     return '\n'.join(lines)
+
+
+def _visual_lines_for_cell(page: fitz.Page, bbox: tuple[float, float, float, float] | None, raw_cell: str) -> list[tuple[str, float]]:
+    if bbox is None:
+        return []
+    words = page.get_text('words', clip=fitz.Rect(bbox), sort=True)
+    grouped: dict[tuple[int, int], list[tuple]] = defaultdict(list)
+    for word in words:
+        grouped[(int(word[5]), int(word[6]))].append(word)
+    geom_lines: list[tuple[str, float]] = []
+    for group in grouped.values():
+        group.sort(key=lambda item: item[0])
+        text = clean_cell(' '.join(str(item[4]) for item in group))
+        if not text:
+            continue
+        y = statistics.mean((float(item[1]) + float(item[3])) / 2 for item in group)
+        geom_lines.append((text, y))
+    geom_lines.sort(key=lambda item: item[1])
+    raw_lines = [line for line in clean_cell(raw_cell).split('\n') if line]
+    if len(raw_lines) == len(geom_lines):
+        return [(raw_lines[index], geom_lines[index][1]) for index in range(len(raw_lines))]
+    return geom_lines
+
+
+def align_rows_to_pdf_geometry(page: fitz.Page, table: object, rows: list[list[str]], source_row_indexes: list[int]) -> list[list[str]]:
+    aligned: list[list[str]] = []
+    for row, source_index in zip(rows, source_row_indexes):
+        if source_index >= len(table.rows):
+            aligned.append(row)
+            continue
+        cell_boxes = table.rows[source_index].cells
+        visual_cells: list[list[tuple[str, float]]] = []
+        centers: list[float] = []
+        for col_index, cell in enumerate(row):
+            bbox = cell_boxes[col_index] if col_index < len(cell_boxes) else None
+            lines = _visual_lines_for_cell(page, bbox, cell)
+            visual_cells.append(lines)
+            centers.extend(y for _text, y in lines)
+        if len(centers) <= 1:
+            aligned.append(row)
+            continue
+        clusters: list[list[float]] = []
+        for y in sorted(centers):
+            if clusters and abs(y - statistics.mean(clusters[-1])) <= 2.5:
+                clusters[-1].append(y)
+            else:
+                clusters.append([y])
+        slots = [statistics.mean(group) for group in clusters]
+        if len(slots) <= 1:
+            aligned.append(row)
+            continue
+        aligned_row: list[str] = []
+        for original, lines in zip(row, visual_cells):
+            if not lines:
+                aligned_row.append(original)
+                continue
+            values = [''] * len(slots)
+            for text, y in lines:
+                slot = min(range(len(slots)), key=lambda index: abs(slots[index] - y))
+                values[slot] = f"{values[slot]} {text}".strip() if values[slot] else text
+            aligned_row.append('\n'.join(values))
+        aligned.append(aligned_row)
+    return aligned
+
+
+def variant_label(rows: list[list[str]], data_row_index: int, column_index: int) -> str:
+    parts: list[str] = []
+    for row in rows[:data_row_index]:
+        if column_index >= len(row):
+            continue
+        value = clean_cell(row[column_index]).replace('\n', ' ')
+        if not value or NUMBERISH_CELL_RE.fullmatch(value):
+            continue
+        if value not in parts:
+            parts.append(value)
+    return ' — '.join(parts[-2:])[:180]
+
+
+NUMBERISH_CELL_RE = re.compile(r'^[\d\s.,%+\-–—≤≥<>]+$')
+SUFFIX_CELL_RE = re.compile(r'^\d{1,3}$')
+
+
+def _header_column_groups(
+    rows: list[list[str]], data_row_index: int, suffix_cells: list[tuple[int, str]], base_count: int
+) -> list[list[tuple[int, str]]] | None:
+    if base_count <= 1 or not suffix_cells:
+        return None
+    suffix_columns = [column for column, _suffix in suffix_cells]
+    for header_row in rows[:data_row_index]:
+        starts: list[int] = []
+        for column in suffix_columns:
+            value = clean_cell(header_row[column]).replace('\n', ' ').strip() if column < len(header_row) else ''
+            if value and any(ch.isalpha() for ch in value):
+                starts.append(column)
+        if len(starts) != base_count:
+            continue
+        groups: list[list[tuple[int, str]]] = []
+        for index, start in enumerate(starts):
+            end = starts[index + 1] if index + 1 < len(starts) else suffix_columns[-1] + 1
+            group = [(column, suffix) for column, suffix in suffix_cells if start <= column < end]
+            if not group:
+                break
+            groups.append(group)
+        if len(groups) == base_count and sum(len(group) for group in groups) == len(suffix_cells):
+            return groups
+    return None
+
+
+def _reset_column_groups(
+    suffix_cells: list[tuple[int, str]], base_count: int
+) -> list[list[tuple[int, str]]] | None:
+    if base_count <= 1 or not suffix_cells:
+        return None
+    groups: list[list[tuple[int, str]]] = []
+    current: list[tuple[int, str]] = []
+    previous: int | None = None
+    for cell in suffix_cells:
+        value = int(cell[1])
+        if current and previous is not None and value <= previous:
+            groups.append(current)
+            current = []
+        current.append(cell)
+        previous = value
+    if current:
+        groups.append(current)
+    return groups if len(groups) == base_count else None
+
+
+def contextual_variant_suffix(
+    base_code: str,
+    suffix: str,
+    context_code: str | None,
+    source_suffixes: list[str] | None = None,
+) -> tuple[str, bool]:
+    if not context_code or not FULL_LETTER_CODE_RE.fullmatch(context_code):
+        return suffix, False
+    base_prefix, base_digits = base_code.split('.', 1)
+    context_prefix, context_digits = context_code.split('.', 1)
+    if base_prefix != context_prefix or not context_digits.startswith(base_digits):
+        return suffix, False
+    # A subgroup heading may be authoritative when the printed suffix row restarts
+    # in one single tens-series (e.g. AF.61740 + printed 11/12 => AF.61741/42).
+    # Do not rewrite mixed families such as 11/21/31: those encode distinct columns.
+    family = source_suffixes or [suffix]
+    if len(base_digits) == 3 and len(suffix) == 2 and context_digits.endswith('0'):
+        two_digit_family = [value for value in family if len(value) == 2 and value.isdigit()]
+        family_tens = {value[0] for value in two_digit_family}
+        if len(two_digit_family) == len(family) and len(family_tens) == 1:
+            subgroup_digit = context_digits[3]
+            source_tens = next(iter(family_tens))
+            if subgroup_digit != '0' and source_tens != subgroup_digit:
+                return subgroup_digit + suffix[-1], True
+    return suffix, False
+
+
+def derive_variant_codes(rows: list[list[str]], appendix: str, context_code: str | None = None) -> list[dict]:
+    if appendix not in {'PL1', 'PL2', 'PL3', 'PL4', 'PL5', 'PL6'}:
+        return []
+    variants: list[dict] = []
+    for row_index, row in enumerate(rows):
+        short_bases: list[dict] = []
+        seen_bases: set[str] = set()
+        for occurrence in code_occurrences_from_rows([row], appendix):
+            code = occurrence['code']
+            _prefix, digits = code.split('.', 1)
+            if len(digits) >= 5 or code in seen_bases:
+                continue
+            seen_bases.add(code)
+            short_bases.append(occurrence)
+        if not short_bases:
+            continue
+        suffix_lengths = {5 - len(item['code'].split('.', 1)[1]) for item in short_bases}
+        if len(suffix_lengths) != 1:
+            continue
+        suffix_len = next(iter(suffix_lengths))
+        code_col = min(item['colIndex'] for item in short_bases)
+        suffix_row_index = None
+        suffix_cells: list[tuple[int, str]] = []
+        for next_index in range(row_index + 1, min(len(rows), row_index + 4)):
+            if code_occurrences_from_rows([rows[next_index]], appendix):
+                break
+            candidate: list[tuple[int, str]] = []
+            for col_index in range(code_col + 1, len(rows[next_index])):
+                value = clean_cell(rows[next_index][col_index]).replace('\n', '').strip()
+                if len(value) == suffix_len and SUFFIX_CELL_RE.fullmatch(value):
+                    candidate.append((col_index, value))
+            if candidate:
+                suffix_row_index = next_index
+                suffix_cells = candidate
+                break
+        if suffix_row_index is None:
+            continue
+
+        if len(short_bases) == 1:
+            assignments = [(short_bases[0], suffix_cells, 'single-base')]
+        else:
+            groups = _header_column_groups(rows, row_index, suffix_cells, len(short_bases))
+            mapping = 'header-group'
+            if groups is None:
+                groups = _reset_column_groups(suffix_cells, len(short_bases))
+                mapping = 'suffix-reset'
+            if groups is not None:
+                assignments = list(zip(short_bases, groups, [mapping] * len(short_bases)))
+            else:
+                # Rows such as material/transport schedules intentionally cross every base item
+                # with the same set of operation/distance suffix columns.
+                assignments = [(base, suffix_cells, 'cross-product') for base in short_bases]
+
+        for occurrence, assigned_cells, mapping in assignments:
+            base_code = occurrence['code']
+            prefix, digits = base_code.split('.', 1)
+            source_suffixes = [value for _column, value in assigned_cells]
+            for column_index, suffix in assigned_cells:
+                effective_suffix, context_corrected = contextual_variant_suffix(
+                    base_code, suffix, context_code, source_suffixes
+                )
+                full_code = f'{prefix}.{digits}{effective_suffix}'
+                if not LETTER_CODE_RE.fullmatch(full_code):
+                    continue
+                variants.append({
+                    'code': full_code,
+                    'baseCode': base_code,
+                    'suffix': effective_suffix,
+                    'sourceSuffix': suffix,
+                    'rowIndex': row_index,
+                    'suffixRowIndex': suffix_row_index,
+                    'columnIndex': column_index,
+                    'mapping': 'context-corrected' if context_corrected else mapping,
+                    'contextCode': context_code or '',
+                    'label': variant_label(rows, row_index, column_index),
+                })
+    seen: set[tuple[str, int, int]] = set()
+    unique: list[dict] = []
+    for variant in variants:
+        key = (variant['code'], variant['rowIndex'], variant['columnIndex'])
+        if key not in seen:
+            seen.add(key)
+            unique.append(variant)
+    return unique
 
 
 def code_occurrences_from_rows(rows: list[list[str]], appendix: str) -> list[dict]:
@@ -251,6 +494,21 @@ def table_issues(appendix: str, codes: list[str], rows: list[list[str]] | None =
     return issues
 
 
+def table_context_code(page: fitz.Page, table: object, appendix: str) -> str:
+    if appendix not in {'PL1', 'PL2', 'PL3', 'PL4', 'PL5', 'PL6'}:
+        return ''
+    table_top = float(table.bbox[1])
+    candidates: list[tuple[float, str]] = []
+    for word in page.get_text('words', sort=True):
+        token = clean_cell(word[4]).strip(',:;()[]{}')
+        if not FULL_LETTER_CODE_RE.fullmatch(token):
+            continue
+        bottom = float(word[3])
+        if bottom <= table_top + 2.0:
+            candidates.append((bottom, token))
+    return max(candidates, default=(0.0, ''), key=lambda item: item[0])[1]
+
+
 def extract_page_tables(pdf_path: str, appendix: str, page_indexes: list[int]) -> dict[int, dict]:
     doc = fitz.open(pdf_path)
     out: dict[int, dict] = {}
@@ -261,10 +519,12 @@ def extract_page_tables(pdf_path: str, appendix: str, page_indexes: list[int]) -
             finder = page.find_tables(strategy='lines')
             for table_index, table in enumerate(finder.tables):
                 raw_rows = table.extract() or []
-                rows = [[clean_cell(cell) for cell in row] for row in raw_rows]
-                rows = [row for row in rows if any(cell for cell in row)]
-                if len(rows) < 2:
+                cleaned_rows = [[clean_cell(cell) for cell in row] for row in raw_rows]
+                kept = [(source_index, row) for source_index, row in enumerate(cleaned_rows) if any(cell for cell in row)]
+                if len(kept) < 2:
                     continue
+                source_row_indexes = [source_index for source_index, _row in kept]
+                rows = [row for _source_index, row in kept]
                 col_count = max((len(r) for r in rows), default=0)
                 if col_count < 2:
                     continue
@@ -272,13 +532,19 @@ def extract_page_tables(pdf_path: str, appendix: str, page_indexes: list[int]) -
                 nonempty = sum(1 for r in rows for c in r if c)
                 if nonempty < 4:
                     continue
-                codes = ordered_codes_from_rows(rows, appendix)
-                issues = table_issues(appendix, codes, rows)
+                rows = align_rows_to_pdf_geometry(page, table, rows, source_row_indexes)
+                context_code = table_context_code(page, table, appendix)
+                base_codes = ordered_codes_from_rows(rows, appendix)
+                variants = derive_variant_codes(rows, appendix, context_code)
+                codes = list(dict.fromkeys(base_codes + [variant['code'] for variant in variants]))
+                issues = table_issues(appendix, base_codes, rows)
                 tables_payload.append({
                     'id': f'{appendix}-p{page_index + 1}-t{table_index + 1}',
                     'headerRows': detect_header_rows(rows, appendix),
                     'codes': codes,
                     'rows': rows,
+                    'contextCode': context_code,
+                    'variants': variants,
                     'issues': issues,
                 })
         except Exception as exc:
@@ -343,6 +609,52 @@ def normalized_plain(value: str) -> str:
     return SPACE_RE.sub(' ', text).strip()
 
 
+TITLE_RESOURCE_MARKERS = (
+    'vat lieu', 'nhan cong', 'may thi cong', 'may va thiet bi', 'thanh phan hao phi',
+)
+TITLE_FRAGMENT_PREFIXES = ('trong pham vi', 'pham vi', 'don vi', 'ty le', 'chieu cao')
+TITLE_TRAILING_UNIT_RE = re.compile(r'\s+(?:ca|kg|cái|m[23]|100m[23]|%)$', re.IGNORECASE)
+
+
+def clean_title_candidate(value: str) -> str:
+    text = SPACE_RE.sub(' ', clean_cell(value).replace('\n', ' ')).strip(' -–—;:')
+    return TITLE_TRAILING_UNIT_RE.sub('', text).strip()
+
+
+def meaningful_title(value: str, code: str = '') -> bool:
+    text = clean_title_candidate(value)
+    if len(text) < 7 or not any(ch.isalpha() for ch in text):
+        return False
+    norm = normalized_plain(text)
+    code_norm = normalized_plain(code)
+    if code_norm and norm in {f'dinh muc {code_norm}', code_norm}:
+        return False
+    if norm.startswith(TITLE_FRAGMENT_PREFIXES):
+        return False
+    if text[0] in '≤≥<>=':
+        return False
+    marker_count = sum(1 for marker in TITLE_RESOURCE_MARKERS if marker in norm)
+    if marker_count >= 2 or any(norm.startswith(marker) for marker in TITLE_RESOURCE_MARKERS):
+        return False
+    return True
+
+
+def choose_runtime_title(record: dict, derived_title: str | None, parent_title: str | None) -> str:
+    code = record.get('code', '')
+    raw = clean_title_candidate(record.get('title', ''))
+    derived = clean_title_candidate(derived_title or '')
+    parent = clean_title_candidate(parent_title or '')
+    if meaningful_title(derived, code):
+        return derived[:300]
+    if meaningful_title(raw, code):
+        if meaningful_title(parent) and len(raw) < 55 and normalized_plain(raw) not in normalized_plain(parent):
+            return f'{parent} — {raw}'[:300]
+        return raw[:300]
+    if meaningful_title(parent):
+        return parent[:300]
+    return raw or derived or f'Định mức {code}'
+
+
 def descriptive_cell(value: str) -> bool:
     text = clean_cell(value).replace('\n', ' ').strip()
     if not text or not any(ch.isalpha() for ch in text):
@@ -368,6 +680,35 @@ def parallel_label_lines(lines: list[str], code_count: int) -> bool:
         if line.rstrip().endswith((',', ';', ':')) or any(norm.endswith(word) for word in continuation_words):
             return False
     return True
+
+
+def aligned_code_titles(row: list[str], appendix: str) -> dict[str, str]:
+    code_re = code_re_for(appendix)
+    code_col = next((index for index, cell in enumerate(row) if code_re.search(cell)), -1)
+    if code_col < 0:
+        return {}
+    title_col = next((index for index in range(code_col + 1, len(row)) if descriptive_cell(row[index])), -1)
+    if title_col < 0:
+        return {}
+    code_lines = row[code_col].split('\n')
+    title_lines = row[title_col].split('\n')
+    slot_count = max(len(code_lines), len(title_lines))
+    code_lines += [''] * (slot_count - len(code_lines))
+    title_lines += [''] * (slot_count - len(title_lines))
+    starts: list[tuple[int, str]] = []
+    for slot, line in enumerate(code_lines):
+        for match in code_re.finditer(line):
+            starts.append((slot, match.group(0)))
+    if not starts:
+        return {}
+    result: dict[str, str] = {}
+    for index, (start, code) in enumerate(starts):
+        end = starts[index + 1][0] if index + 1 < len(starts) else slot_count
+        parts = [clean_cell(line).strip() for line in title_lines[start:end] if clean_cell(line).strip()]
+        title = SPACE_RE.sub(' ', ' '.join(parts)).strip()
+        if descriptive_cell(title):
+            result.setdefault(code, title[:240])
+    return result
 
 
 def derive_inline_heading_titles(details_by_appendix: dict[str, dict]) -> dict[tuple[str, str], str]:
@@ -405,6 +746,13 @@ def derive_table_titles(details_by_appendix: dict[str, dict]) -> dict[tuple[str,
                     row_codes = ordered_codes_from_rows([row], appendix)
                     if not row_codes:
                         continue
+                    aligned_titles = aligned_code_titles(row, appendix)
+                    if aligned_titles:
+                        for code, title in aligned_titles.items():
+                            titles.setdefault((appendix, code), title)
+                        if all((appendix, code) in titles for code in row_codes):
+                            last_shared = None
+                            continue
                     code_col = next((i for i, cell in enumerate(row) if code_re.search(cell)), -1)
                     candidate = ''
                     if code_col >= 0:
@@ -463,6 +811,39 @@ def collect_table_row_occurrences(details_by_appendix: dict[str, dict]) -> dict[
                             'rowIndex': row_index,
                             'title': title,
                         })
+    return occurrences
+
+
+def collect_variant_occurrences(details_by_appendix: dict[str, dict]) -> list[dict]:
+    occurrences: list[dict] = []
+    for appendix, payload in details_by_appendix.items():
+        for page_id, page in payload.get('pages', {}).items():
+            for table in page.get('tables', []):
+                rows = table.get('rows', [])
+                for variant in table.get('variants', []):
+                    row_index = int(variant.get('rowIndex', -1))
+                    aligned_titles = aligned_code_titles(rows[row_index], appendix) if 0 <= row_index < len(rows) else {}
+                    row_title = aligned_titles.get(variant.get('baseCode', '')) or (table_row_title(rows[row_index], appendix) if 0 <= row_index < len(rows) else '')
+                    title = row_title
+                    label = clean_cell(variant.get('label', '')).replace('\n', ' ')
+                    mapping = variant.get('mapping', '')
+                    if mapping not in {'header-group', 'suffix-reset'} and label and label.lower() not in title.lower():
+                        title = f'{title} — {label}' if title else label
+                    occurrences.append({
+                        'appendix': appendix,
+                        'code': variant['code'],
+                        'baseCode': variant['baseCode'],
+                        'suffix': variant['suffix'],
+                        'sourceSuffix': variant.get('sourceSuffix', variant['suffix']),
+                        'contextCode': variant.get('contextCode') or table.get('contextCode') or '',
+                        'pageId': page_id,
+                        'pdfPage': page.get('pdfPage'),
+                        'tableId': table.get('id'),
+                        'rowIndex': row_index,
+                        'columnIndex': int(variant.get('columnIndex', -1)),
+                        'mapping': mapping,
+                        'title': title[:300],
+                    })
     return occurrences
 
 
@@ -557,8 +938,11 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
                 tables = page.get('tables', [])
                 for table in tables:
                     rows = table.get('rows', [])
-                    table['codes'] = ordered_codes_from_rows(rows, appendix)
-                    table['issues'] = table_issues(appendix, table['codes'], rows)
+                    base_codes = ordered_codes_from_rows(rows, appendix)
+                    variants = derive_variant_codes(rows, appendix, table.get('contextCode') or '')
+                    table['variants'] = variants
+                    table['codes'] = list(dict.fromkeys(base_codes + [variant['code'] for variant in variants]))
+                    table['issues'] = table_issues(appendix, base_codes, rows)
                 if appendix == 'PL8' and tables:
                     headings: list[str] = []
                     for raw_line in page.get('text', '').splitlines():
@@ -606,7 +990,12 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
     for key, value in inline_titles.items():
         derived_titles.setdefault(key, value)
     row_occurrences = collect_table_row_occurrences(details_by_appendix)
+    variant_occurrences = collect_variant_occurrences(details_by_appendix)
     chapter_labels = canonical_chapters(records)
+
+    record_lookup: dict[tuple[str, str], dict] = {}
+    for source_record in records:
+        record_lookup.setdefault((source_record['appendix'], source_record['code']), source_record)
 
     compact_records = []
     for record in records:
@@ -628,7 +1017,15 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
         ordinal, _token, _chapter_title = parse_chapter(record.get('chapter', ''))
         chapter = chapter_labels.get((record['appendix'], ordinal), record.get('chapter', '')) if ordinal is not None else record.get('chapter', '')
         chapter_key = f"{record['appendix']}:{ordinal}" if ordinal is not None else ''
-        base_title = derived_titles.get(key, record['title']) if record.get('kind') != 'table' and record['title'].startswith('Định mức ') else record['title']
+        if record.get('kind') == 'table':
+            base_title = record['title']
+        else:
+            parent_record = record_lookup.get((record['appendix'], record.get('parentCode') or ''))
+            base_title = choose_runtime_title(
+                record,
+                derived_titles.get(key),
+                parent_record.get('title') if parent_record else None,
+            )
 
         for occurrence_index, occurrence in enumerate(split_occurrences, start=1):
             page_id = occurrence['pageId'] if occurrence else record['pageId']
@@ -679,15 +1076,65 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
                 item['warnings'] = warnings[record['id']]
             compact_records.append(item)
 
+    base_runtime: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for item in compact_records:
+        base_runtime[(item['appendix'], item['code'])].append(item)
+    existing_codes = {(item['appendix'], item['code']) for item in compact_records}
+    variants_by_code: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for occurrence in variant_occurrences:
+        variants_by_code[(occurrence['appendix'], occurrence['code'])].append(occurrence)
+    for (appendix, full_code), occurrences in sorted(variants_by_code.items()):
+        if (appendix, full_code) in existing_codes:
+            continue
+        for occurrence_index, occurrence in enumerate(occurrences, start=1):
+            candidates = base_runtime.get((appendix, occurrence['baseCode']), [])
+            base_item = next((item for item in candidates if item.get('pageId') == occurrence['pageId']), candidates[0] if candidates else None)
+            if base_item is None:
+                continue
+            title = occurrence.get('title') or base_item['title']
+            item = {
+                'id': f"{appendix}-{full_code.replace('.', '-')}-v{occurrence_index}" if len(occurrences) > 1 else f"{appendix}-{full_code.replace('.', '-')}",
+                'code': full_code,
+                'title': title,
+                'appendix': appendix,
+                'chapter': base_item.get('chapter', ''),
+                'chapterKey': base_item.get('chapterKey', ''),
+                'chapterOrdinal': base_item.get('chapterOrdinal'),
+                'pdfPage': occurrence['pdfPage'],
+                'pageId': occurrence['pageId'],
+                'kind': 'detail',
+                'parentCode': occurrence.get('contextCode') or base_item.get('parentCode'),
+                'baseCode': occurrence['baseCode'],
+                'variantSuffix': occurrence['suffix'],
+                'sourceVariantSuffix': occurrence.get('sourceSuffix', occurrence['suffix']),
+                'contextCode': occurrence.get('contextCode', ''),
+                'sourceTableId': occurrence['tableId'],
+                'sourceRowIndex': occurrence['rowIndex'],
+                'sourceColumnIndex': occurrence['columnIndex'],
+                'variantMapping': occurrence.get('mapping', ''),
+                'hasExactTableRow': True,
+                'hasPageTables': True,
+                'hasTable': True,
+                'sourceTextOccurrenceCount': base_item.get('sourceTextOccurrenceCount', 1),
+            }
+            if len(occurrences) > 1:
+                item['sourceOccurrence'] = occurrence_index
+                item['sourceOccurrenceCount'] = len(occurrences)
+            compact_records.append(item)
+
     meta = dict(source['meta'])
     appendix_counts = Counter(r['appendix'] for r in compact_records)
     appendix_groups = Counter(r['appendix'] for r in compact_records if r['kind'] == 'group')
+    appendix_unique_codes = {
+        appendix: len({r['code'] for r in compact_records if r['appendix'] == appendix})
+        for appendix in APPENDIX_FILES
+    }
     for appendix_meta in meta.get('appendices', []):
-        appendix_meta['uniqueCodes'] = appendix_meta.get('records', 0)
+        appendix_meta['uniqueCodes'] = appendix_unique_codes.get(appendix_meta['id'], 0)
         appendix_meta['records'] = appendix_counts.get(appendix_meta['id'], 0)
         appendix_meta['groups'] = appendix_groups.get(appendix_meta['id'], 0)
     meta.update({
-        'uniqueCodeCount': len(records),
+        'uniqueCodeCount': len({(r['appendix'], r['code']) for r in compact_records}),
         'recordCount': len(compact_records),
         'groupCount': sum(1 for r in compact_records if r['kind'] == 'group'),
         'detailCount': sum(1 for r in compact_records if r['kind'] == 'detail'),
@@ -698,7 +1145,8 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
         'warningRecordCount': sum(1 for r in compact_records if r.get('warnings')),
         'genericTitleCount': sum(1 for r in compact_records if r['title'] == f"Định mức {r['code']}"),
         'tableRecordCount': sum(1 for r in compact_records if r.get('kind') == 'table'),
-        'structuredDataVersion': 4,
+        'variantCodeCount': sum(1 for r in compact_records if r.get('baseCode')),
+        'structuredDataVersion': 5,
     })
     index_payload = {'meta': meta, 'records': compact_records}
 
