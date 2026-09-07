@@ -250,10 +250,41 @@ class DataRegressionTests(unittest.TestCase):
         self.assertNotIn("dưới nước", by_code["AC.21111"]["title"].lower())
         self.assertIn("dưới nước", by_code["AC.21121"]["title"].lower())
         self.assertNotIn("trên cạn", by_code["AC.21121"]["title"].lower())
+        for code in ["AC.21121", "AC.21122", "AC.21123"]:
+            title = by_code[code]["title"].lower()
+            self.assertTrue(title.startswith("đóng cọc ống bê tông cốt thép dưới nước"), (code, title))
+            self.assertNotIn("máy đóng cọc 3,5 t", title)
+            self.assertNotIn("thép trên cạn", title)
         self.assertIn("Bê tông cầu máng", by_code["AF.15120"]["title"])
         self.assertIn("Cầu máng thường", by_code["AF.15120"]["title"])
         self.assertNotIn("buồng xoắn", by_code["AF.15120"]["title"].lower())
         self.assertIn("Cầu máng vỏ mỏng", by_code["AF.15130"]["title"])
+        self.assertIn("buồng xoắn, ống hút", by_code["AF.15110"]["title"].lower())
+        self.assertNotIn("cầu máng", by_code["AF.15110"]["title"].lower())
+        for code in ["AF.15120", "AF.15130"]:
+            self.assertIn("bê tông cầu máng", by_code[code]["title"].lower())
+            self.assertNotIn("buồng xoắn", by_code[code]["title"].lower())
+            self.assertNotIn("ống hút", by_code[code]["title"].lower())
+
+        self.assertIn("dải phân cách cứng", by_code["AD.34110"]["title"].lower())
+        self.assertNotIn("phân cách mềm", by_code["AD.34110"]["title"].lower())
+        self.assertIn("dải phân cách mềm", by_code["AD.34120"]["title"].lower())
+        self.assertNotIn("phân cách cứng", by_code["AD.34120"]["title"].lower())
+        self.assertIn("tôn lượn sóng", by_code["AD.34130"]["title"].lower())
+
+        for prefix in ["AG.523", "AG.524"]:
+            self.assertIn("tấm bản", by_code[f"{prefix}11"]["title"].lower())
+            self.assertIn("dầm", by_code[f"{prefix}21"]["title"].lower())
+            self.assertNotIn("tấm bản", by_code[f"{prefix}21"]["title"].lower())
+            self.assertNotIn("vòi voi", by_code[f"{prefix}21"]["title"].lower())
+            self.assertIn("vòi voi", by_code[f"{prefix}31"]["title"].lower())
+            self.assertNotIn("tấm bản", by_code[f"{prefix}31"]["title"].lower())
+            self.assertNotIn("dầm", by_code[f"{prefix}31"]["title"].lower())
+
+        self.assertIn("máy hàn", by_code["AA.32111"]["title"].lower())
+        self.assertNotIn("cần cẩu", by_code["AA.32111"]["title"].lower())
+        self.assertIn("cần cẩu", by_code["AA.32121"]["title"].lower())
+
         self.assertEqual(by_code["AF.44120"]["title"], "Bê tông bản đáy")
         self.assertEqual(by_code["AF.44130"]["title"], "Bê tông nền")
         self.assertNotIn("bản đáy", by_code["AF.44130"]["title"].lower())
@@ -360,6 +391,96 @@ class DataRegressionTests(unittest.TestCase):
         self.assertEqual(collisions, [])
         self.assertGreater(self.meta.get("variantTitleDisambiguationCount", 0), 0)
 
+    def test_repeated_base_suffix_families_match_occurrence_index(self) -> None:
+        mismatches = []
+        checked = 0
+        for appendix in [f"PL{i}" for i in range(1, 7)]:
+            details = json.loads((DATA / f"details-{appendix}.json").read_text(encoding="utf-8"))
+            for page in details["pages"].values():
+                for table in page.get("tables", []):
+                    for row_index, row in enumerate(table.get("rows", [])):
+                        occurrences = structured.code_occurrences_from_rows([row], appendix)
+                        repeated = Counter(
+                            item["code"]
+                            for item in occurrences
+                            if len(item["code"].split(".", 1)[1]) < 5
+                        )
+                        for base_code, count in repeated.items():
+                            if count <= 1:
+                                continue
+                            variants = [
+                                item for item in table.get("variants", [])
+                                if item.get("baseCode") == base_code and item.get("rowIndex") == row_index
+                            ]
+                            suffixes = [item.get("sourceSuffix", item.get("suffix", "")) for item in variants]
+                            for variant in variants:
+                                expected = structured._suffix_family_occurrence_index(
+                                    variant.get("sourceSuffix", variant.get("suffix", "")), suffixes, count
+                                )
+                                if expected is None:
+                                    continue
+                                checked += 1
+                                if variant.get("baseOccurrenceIndex", 0) != expected:
+                                    mismatches.append(
+                                        (appendix, page["pdfPage"], base_code, variant["code"], variant.get("baseOccurrenceIndex"), expected)
+                                    )
+        self.assertGreater(checked, 100)
+        self.assertEqual(mismatches, [])
+
+    def test_repeated_base_runtime_titles_do_not_leak_foreign_occurrence_tokens(self) -> None:
+        details = {
+            appendix: json.loads((DATA / f"details-{appendix}.json").read_text(encoding="utf-8"))
+            for appendix in APPENDICES
+        }
+        occurrences = structured.collect_variant_occurrences(details)
+        runtime = {
+            (record["appendix"], record["code"], record.get("sourceTableId"), record.get("sourceColumnIndex")): record
+            for record in self.records
+        }
+        groups = defaultdict(list)
+        for occurrence in occurrences:
+            groups[(occurrence["appendix"], occurrence["tableId"], occurrence["rowIndex"], occurrence["baseCode"])].append(occurrence)
+
+        suspects = []
+        checked = 0
+        for key, items in groups.items():
+            occurrence_ids = sorted({int(item.get("baseOccurrenceIndex", 0)) for item in items})
+            if len(occurrence_ids) <= 1:
+                continue
+            raw_tokens = {}
+            for occurrence_index in occurrence_ids:
+                raw_title = next(
+                    (item.get("rawTitle", "") for item in items if int(item.get("baseOccurrenceIndex", 0)) == occurrence_index and item.get("rawTitle")),
+                    "",
+                )
+                raw_tokens[occurrence_index] = structured._variant_match_tokens(raw_title)
+            unique_tokens = {
+                occurrence_index: raw_tokens[occurrence_index] - set().union(
+                    *(raw_tokens[other] for other in occurrence_ids if other != occurrence_index)
+                )
+                for occurrence_index in occurrence_ids
+            }
+            for occurrence in items:
+                occurrence_index = int(occurrence.get("baseOccurrenceIndex", 0))
+                record = runtime.get(
+                    (occurrence["appendix"], occurrence["code"], occurrence["tableId"], occurrence["columnIndex"])
+                )
+                if record is None:
+                    continue
+                checked += 1
+                own_tokens = structured._variant_match_tokens(
+                    occurrence.get("rawTitle", "") + " " + occurrence.get("label", "")
+                )
+                runtime_tokens = structured._variant_match_tokens(record.get("title", ""))
+                foreign_tokens = set().union(
+                    *(unique_tokens[other] for other in occurrence_ids if other != occurrence_index)
+                )
+                leaked = sorted((runtime_tokens & foreign_tokens) - own_tokens)
+                if leaked:
+                    suspects.append((key, occurrence["code"], occurrence_index, leaked))
+        self.assertGreater(checked, 100)
+        self.assertEqual(suspects, [])
+
     def test_repeated_base_variants_follow_unique_title_match(self) -> None:
         mismatches = []
         for appendix in [f"PL{i}" for i in range(1, 7)]:
@@ -381,7 +502,13 @@ class DataRegressionTests(unittest.TestCase):
                                 item for item in table.get("variants", [])
                                 if item.get("baseCode") == base_code and item.get("rowIndex") == row_index
                             ]
+                            suffixes = [item.get("sourceSuffix", item.get("suffix", "")) for item in variants]
                             for variant in variants:
+                                family_occurrence = structured._suffix_family_occurrence_index(
+                                    variant.get("sourceSuffix", variant.get("suffix", "")), suffixes, count
+                                )
+                                if family_occurrence is not None:
+                                    continue
                                 label_tokens = structured._variant_match_tokens(variant.get("label", ""))
                                 scores = sorted(
                                     [
@@ -487,10 +614,22 @@ class ParserRegressionTests(unittest.TestCase):
         details = json.loads((DATA / "details-PL2.json").read_text(encoding="utf-8"))
         records = json.loads((DATA / "index.json").read_text(encoding="utf-8"))["records"]
         targets = {
+            "AA.32111": 0,
+            "AA.32121": 1,
+            "AD.34110": 0,
+            "AD.34120": 1,
+            "AD.34130": 2,
             "AC.21121": 1,
+            "AF.15110": 0,
             "AF.15120": 1,
             "AF.15130": 1,
             "AF.44130": 2,
+            "AG.52311": 0,
+            "AG.52321": 1,
+            "AG.52331": 2,
+            "AG.52411": 0,
+            "AG.52421": 1,
+            "AG.52431": 2,
         }
         for code, expected_occurrence in targets.items():
             record = next(item for item in records if item["appendix"] == "PL2" and item["code"] == code)

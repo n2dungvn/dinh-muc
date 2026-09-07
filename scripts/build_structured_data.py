@@ -394,17 +394,21 @@ def derive_variant_codes(
                 if not LETTER_CODE_RE.fullmatch(full_code):
                     continue
                 label = variant_label(rows, row_index, column_index, appendix, header_owner_map)
-                matched_occurrence = _repeated_base_occurrence_index(
-                    row, appendix, base_code, label, repeated_count
+                # Prefer deterministic suffix families when they partition the
+                # repeated occurrences exactly (1x/2x/3x...). Token matching is
+                # only a fallback because shared words from neighbouring work
+                # descriptions can otherwise overpower the actual discriminator.
+                family_occurrence = _suffix_family_occurrence_index(
+                    suffix, source_suffixes, repeated_count
                 )
-                if matched_occurrence is not None:
-                    base_occurrence_index = matched_occurrence
+                if family_occurrence is not None:
+                    base_occurrence_index = family_occurrence
                 else:
-                    family_occurrence = _suffix_family_occurrence_index(
-                        suffix, source_suffixes, repeated_count
+                    matched_occurrence = _repeated_base_occurrence_index(
+                        row, appendix, base_code, label, repeated_count
                     )
-                    if family_occurrence is not None:
-                        base_occurrence_index = family_occurrence
+                    if matched_occurrence is not None:
+                        base_occurrence_index = matched_occurrence
                     elif repeated_count > 1 and repeated_count == len(assigned_cells):
                         base_occurrence_index = assigned_index
                     else:
@@ -845,7 +849,7 @@ def useful_variant_qualifier(value: str) -> bool:
 
 def meaningful_exact_row_title(value: str, code: str = '') -> bool:
     text = clean_title_candidate(value)
-    if len(text) < 4 or not any(ch.isalpha() for ch in text):
+    if len(text) < 3 or not any(ch.isalpha() for ch in text):
         return False
     norm = normalized_plain(text)
     if norm.startswith(TITLE_FRAGMENT_PREFIXES) or text[0] in '≤≥<>=':
@@ -969,12 +973,32 @@ def aligned_code_occurrence_titles(row: list[str], appendix: str) -> dict[tuple[
     if not starts:
         return {}
     grouped_parts: dict[tuple[str, int], list[tuple[int, str]]] = defaultdict(list)
+    start_slots = [item[0] for item in starts]
+
+    def starts_new_title(text: str) -> bool:
+        first_alpha = next((ch for ch in text if ch.isalpha()), '')
+        return bool(first_alpha and first_alpha.isupper())
+
     for slot, line in enumerate(title_lines):
         text = clean_cell(line).strip()
         if not text:
             continue
-        nearest = min(starts, key=lambda item: (abs(item[0] - slot), item[0] > slot, item[0]))
-        grouped_parts[(nearest[1], nearest[2])].append((slot, text))
+        if slot < start_slots[0]:
+            owner_index = 0
+        else:
+            owner_index = max(index for index, start in enumerate(start_slots) if start <= slot)
+
+        # PDF baseline alignment may place the first line of the next work title
+        # one slot above its repeated code. Shift only a clearly new title line;
+        # lowercase/numeric continuations ("hút", "170kW", "cứng"...) stay with
+        # the preceding occurrence.
+        if owner_index + 1 < len(starts):
+            next_start = start_slots[owner_index + 1]
+            if slot > start_slots[owner_index] and slot == next_start - 1 and starts_new_title(text):
+                owner_index += 1
+
+        owner = starts[owner_index]
+        grouped_parts[(owner[1], owner[2])].append((slot, text))
 
     result: dict[tuple[str, int], str] = {}
     for _start, code, occurrence_index in starts:

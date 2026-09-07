@@ -170,6 +170,30 @@ def main() -> None:
     heading = detail.split("Bảng định mức", 1)[0]
     assert "273 mm" in heading and "12,0 mm" in heading, detail[:2400]
 
+    _meta, detail = dump_detail(chrome, "AA.32111")
+    heading = detail.split("Bảng định mức", 1)[0].lower()
+    assert "máy hàn" in heading and "cần cẩu" not in heading, detail[:2400]
+
+    _meta, detail = dump_detail(chrome, "AA.32121")
+    heading = detail.split("Bảng định mức", 1)[0].lower()
+    assert "cần cẩu" in heading, detail[:2400]
+
+    _meta, detail = dump_detail(chrome, "AD.34110")
+    heading = detail.split("Bảng định mức", 1)[0].lower()
+    assert "phân cách cứng" in heading and "phân cách mềm" not in heading, detail[:2400]
+
+    _meta, detail = dump_detail(chrome, "AD.34120")
+    heading = detail.split("Bảng định mức", 1)[0].lower()
+    assert "phân cách mềm" in heading and "phân cách cứng" not in heading, detail[:2400]
+
+    _meta, detail = dump_detail(chrome, "AG.52321")
+    heading = detail.split("Bảng định mức", 1)[0].lower()
+    assert "dầm" in heading and "tấm bản" not in heading and "vòi voi" not in heading, detail[:2600]
+
+    _meta, detail = dump_detail(chrome, "AG.52431")
+    heading = detail.split("Bảng định mức", 1)[0].lower()
+    assert "vòi voi" in heading and "dầm" not in heading and "tấm bản" not in heading, detail[:2600]
+
     print("standalone Chrome semantic smoke: OK")
 
 
