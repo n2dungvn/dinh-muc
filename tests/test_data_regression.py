@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
+import unicodedata
 import unittest
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -47,15 +49,26 @@ def iter_repeated_base_rows():
                         yield appendix, page, table, row_index, row, base_code, count, variants
 
 
+def normalize_manual_oracle_title(value: str) -> str:
+    text = unicodedata.normalize("NFKC", value)
+    text = text.replace("–", "—").replace("−", "-")
+    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s*—\s*", " — ", text)
+    text = re.sub(r"\(\s+", "(", text)
+    text = re.sub(r"\s+\)", ")", text)
+    text = re.sub(r"([≤≥<>])\s+", r"\1", text)
+    return text.casefold()
+
+
 def assert_record_matches_manual_oracle(testcase: unittest.TestCase, record: dict, case: dict) -> None:
     testcase.assertEqual(record["appendix"], case["appendix"], case["code"])
     testcase.assertEqual(record["pdfPage"], case["pdfPage"], case["code"])
     testcase.assertEqual(record.get("baseOccurrenceIndex", 0), case["baseOccurrenceIndex"], case["code"])
-    title_folded = record["title"].casefold()
-    for expected in case["mustContain"]:
-        testcase.assertIn(expected.casefold(), title_folded, (case["code"], expected, record["title"]))
-    for forbidden in case["mustNotContain"]:
-        testcase.assertNotIn(forbidden.casefold(), title_folded, (case["code"], forbidden, record["title"]))
+    testcase.assertEqual(
+        normalize_manual_oracle_title(record["title"]),
+        normalize_manual_oracle_title(case["expectedTitle"]),
+        (case["code"], record["title"], case["expectedTitle"]),
+    )
 
 
 class DataRegressionTests(unittest.TestCase):
@@ -529,7 +542,10 @@ class DataRegressionTests(unittest.TestCase):
         oracle = json.loads((FIXTURES / "variant_title_oracle.json").read_text(encoding="utf-8"))
         self.assertEqual(oracle["meta"]["oracleKind"], "manual_pdf_review")
         self.assertEqual(oracle["meta"]["sourcePdf"], "source_tt38_9947/PL2-TT38-9947.pdf")
+        self.assertEqual(oracle["meta"]["comparison"], "normalized_full_title_equality")
         self.assertGreaterEqual(len(oracle["cases"]), 15)
+        self.assertTrue(all("expectedTitle" in case for case in oracle["cases"]))
+        self.assertTrue(all("mustContain" not in case and "mustNotContain" not in case for case in oracle["cases"]))
 
         by_code = {record["code"]: record for record in self.records if record["code"] in {case["code"] for case in oracle["cases"]}}
         self.assertEqual(len(by_code), len(oracle["cases"]))
@@ -540,11 +556,18 @@ class DataRegressionTests(unittest.TestCase):
         oracle = json.loads((FIXTURES / "variant_title_oracle.json").read_text(encoding="utf-8"))
         case = next(item for item in oracle["cases"] if item["code"] == "AC.21121")
         original = next(record for record in self.records if record["code"] == "AC.21121")
-        mutated = dict(original)
-        mutated["title"] = original["title"] + " — trên cạn"
 
-        with self.assertRaises(AssertionError):
-            assert_record_matches_manual_oracle(self, mutated, case)
+        mutations = [
+            original["title"] + " — trên cạn",
+            "cọc 3,5 t hoặc búa rung 170kW — " + original["title"],
+            original["title"].replace("Dưới nước", "trên cạn — Dưới nước", 1),
+        ]
+        for mutated_title in mutations:
+            mutated = dict(original)
+            mutated["title"] = mutated_title
+            with self.subTest(mutated_title=mutated_title):
+                with self.assertRaises(AssertionError):
+                    assert_record_matches_manual_oracle(self, mutated, case)
 
     def test_chapters_are_canonical_by_appendix_and_ordinal(self) -> None:
         labels: dict[str, set[str]] = defaultdict(set)

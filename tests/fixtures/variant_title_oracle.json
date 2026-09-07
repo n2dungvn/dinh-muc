@@ -2,7 +2,8 @@
   "meta": {
     "oracleKind": "manual_pdf_review",
     "sourcePdf": "source_tt38_9947/PL2-TT38-9947.pdf",
-    "note": "Static oracle curated from direct PDF review. Do not regenerate this file with build_structured_data.py or any production title parser."
+    "comparison": "normalized_full_title_equality",
+    "note": "Static full-title oracle curated from direct PDF review. Do not regenerate this file with build_structured_data.py or any production title parser."
   },
   "cases": [
     {
@@ -10,136 +11,119 @@
       "appendix": "PL2",
       "pdfPage": 17,
       "baseOccurrenceIndex": 0,
-      "mustContain": ["Tháo dỡ bằng máy hàn"],
-      "mustNotContain": ["cần cẩu"]
+      "expectedTitle": "Tháo dỡ bằng máy hàn — Tháo bằng máy hàn — Tháo sàn cầu"
     },
     {
       "code": "AA.32121",
       "appendix": "PL2",
       "pdfPage": 17,
       "baseOccurrenceIndex": 1,
-      "mustContain": ["cần cẩu", "cắt thép bằng máy hàn"],
-      "mustNotContain": []
+      "expectedTitle": "Tháo dỡ bằng máy hàn, cần cẩu — Tháo bằng cẩu, cắt thép bằng máy hàn — Tháo sàn cầu"
     },
     {
       "code": "AD.34110",
       "appendix": "PL2",
       "pdfPage": 198,
       "baseOccurrenceIndex": 0,
-      "mustContain": ["dải phân cách cứng"],
-      "mustNotContain": ["dải phân cách mềm", "tôn lượn sóng"]
+      "expectedTitle": "Lắp đặt dải phân cách cứng — Dải phân cách cứng (cái)"
     },
     {
       "code": "AD.34120",
       "appendix": "PL2",
       "pdfPage": 198,
       "baseOccurrenceIndex": 1,
-      "mustContain": ["dải phân cách mềm"],
-      "mustNotContain": ["dải phân cách cứng", "tôn lượn sóng"]
+      "expectedTitle": "Lắp đặt dải phân cách mềm — Dải phân cách mềm (cái)"
     },
     {
       "code": "AD.34130",
       "appendix": "PL2",
       "pdfPage": 198,
       "baseOccurrenceIndex": 2,
-      "mustContain": ["tôn lượn sóng"],
-      "mustNotContain": ["dải phân cách mềm"]
+      "expectedTitle": "Lắp đặt dải phân cách bằng tôn lượn sóng — Dải phân cách bằng tôn lượn sóng (m)"
     },
     {
       "code": "AC.21121",
       "appendix": "PL2",
       "pdfPage": 131,
       "baseOccurrenceIndex": 1,
-      "mustContain": ["Đóng cọc ống bê tông cốt thép dưới nước", "Dưới nước", "≤550 mm"],
-      "mustNotContain": ["trên cạn", "Thép trên cạn"]
+      "expectedTitle": "Đóng cọc ống bê tông cốt thép dưới nước bằng tàu đóng cọc búa 3,5 t hoặc búa rung 170kW — Dưới nước — Đường kính cọc (mm) — ≤550 mm"
     },
     {
       "code": "AC.21122",
       "appendix": "PL2",
       "pdfPage": 131,
       "baseOccurrenceIndex": 1,
-      "mustContain": ["Đóng cọc ống bê tông cốt thép dưới nước", "Dưới nước", "≤800 mm"],
-      "mustNotContain": ["trên cạn", "Thép trên cạn"]
+      "expectedTitle": "Đóng cọc ống bê tông cốt thép dưới nước bằng tàu đóng cọc búa 3,5 t hoặc búa rung 170kW — Dưới nước — Đường kính cọc (mm) — ≤800 mm"
     },
     {
       "code": "AC.21123",
       "appendix": "PL2",
       "pdfPage": 131,
       "baseOccurrenceIndex": 1,
-      "mustContain": ["Đóng cọc ống bê tông cốt thép dưới nước", "Dưới nước", "≤1000 mm"],
-      "mustNotContain": ["trên cạn", "Thép trên cạn"]
+      "expectedTitle": "Đóng cọc ống bê tông cốt thép dưới nước bằng tàu đóng cọc búa 3,5 t hoặc búa rung 170kW — Dưới nước — Đường kính cọc (mm) — ≤1000 mm"
     },
     {
       "code": "AF.15110",
       "appendix": "PL2",
       "pdfPage": 339,
       "baseOccurrenceIndex": 0,
-      "mustContain": ["Bê tông buồng xoắn, ống hút"],
-      "mustNotContain": ["cầu máng"]
+      "expectedTitle": "Bê tông buồng xoắn, ống hút — Bê tông buồng xoắn, ống hút ĐVT: 1m3"
     },
     {
       "code": "AF.15120",
       "appendix": "PL2",
       "pdfPage": 339,
       "baseOccurrenceIndex": 1,
-      "mustContain": ["Bê tông cầu máng", "Cầu máng thường"],
-      "mustNotContain": ["buồng xoắn", "ống hút"]
+      "expectedTitle": "Bê tông cầu máng — Cầu máng thường ĐVT: 1m3"
     },
     {
       "code": "AF.15130",
       "appendix": "PL2",
       "pdfPage": 339,
       "baseOccurrenceIndex": 1,
-      "mustContain": ["Bê tông cầu máng", "Cầu máng vỏ mỏng"],
-      "mustNotContain": ["buồng xoắn", "ống hút"]
+      "expectedTitle": "Bê tông cầu máng — Cầu máng vỏ mỏng ĐVT: 1m2"
     },
     {
       "code": "AG.52311",
       "appendix": "PL2",
       "pdfPage": 536,
       "baseOccurrenceIndex": 0,
-      "mustContain": ["Tấm bản"],
-      "mustNotContain": ["Dầm", "Vòi voi"]
+      "expectedTitle": "Lắp cấu kiện bê tông đúc sẵn cầu cảng Tấm bản — Tấm bản — Trọng lượng cấu kiện ( tấn) — ≤ 10"
     },
     {
       "code": "AG.52321",
       "appendix": "PL2",
       "pdfPage": 536,
       "baseOccurrenceIndex": 1,
-      "mustContain": ["Dầm"],
-      "mustNotContain": ["Tấm bản", "Vòi voi"]
+      "expectedTitle": "Dầm — Dầm — Trọng lượng cấu kiện ( tấn) — ≤ 15"
     },
     {
       "code": "AG.52331",
       "appendix": "PL2",
       "pdfPage": 536,
       "baseOccurrenceIndex": 2,
-      "mustContain": ["Vòi voi"],
-      "mustNotContain": ["Tấm bản", "Dầm"]
+      "expectedTitle": "Vòi voi — Vòi voi — Trọng lượng cấu kiện ( tấn) — ≤ 10"
     },
     {
       "code": "AG.52411",
       "appendix": "PL2",
       "pdfPage": 537,
       "baseOccurrenceIndex": 0,
-      "mustContain": ["Tấm bản"],
-      "mustNotContain": ["Dầm", "Vòi voi"]
+      "expectedTitle": "Lắp dựng cấu kiện bê tông đúc sẵn cầu cảng trên đảo Tấm bản — Tấm bản — Trọng lượng cấu kiện (tấn) — ≤ 10 tấn"
     },
     {
       "code": "AG.52421",
       "appendix": "PL2",
       "pdfPage": 537,
       "baseOccurrenceIndex": 1,
-      "mustContain": ["Dầm"],
-      "mustNotContain": ["Tấm bản", "Vòi voi"]
+      "expectedTitle": "Dầm — Dầm — Trọng lượng cấu kiện (tấn) — ≤ 15 tấn"
     },
     {
       "code": "AG.52431",
       "appendix": "PL2",
       "pdfPage": 537,
       "baseOccurrenceIndex": 2,
-      "mustContain": ["Vòi voi"],
-      "mustNotContain": ["Tấm bản", "Dầm"]
+      "expectedTitle": "Vòi voi — Vòi voi — Trọng lượng cấu kiện (tấn) — ≤ 10 tấn"
     }
   ]
 }
