@@ -4,12 +4,18 @@ import hashlib
 import json
 import os
 import re
+import sys
 import unicodedata
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
 import fitz  # PyMuPDF
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+from parser_patterns import ANY_CODE_RE, LETTER_CODE_RE, PL7_CODE_RE, PL8_TABLE_RE, code_re_for
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
@@ -38,25 +44,8 @@ OFFICIAL_URLS = {
     "PL8": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/38.2026.tt-bxd-pl8dmqldavatvxd_signed1.pdf",
 }
 
-# PL1-PL6 use letter prefixes (AA.11100, AB.1111...).
-# PL7 uses numeric section prefixes 11-17. Appendix-specific patterns prevent
-# scales / decimals such as 1.000, 0.526 or 21.000 from becoming fake codes.
-ANY_CODE_RE = re.compile(r"\b(?:[A-Z]{1,4}|\d{1,3})\.\d{3,7}\b")
-LETTER_CODE_RE = re.compile(r"\b[A-Z]{1,4}\.\d{3,7}\b")
-PL7_CODE_RE = re.compile(r"\b1[1-7]\.\d{4,6}\b")
-PL8_TABLE_RE = re.compile(
-    r"^BẢNG\s+((?:\d+(?:\.\d+)*[A-Z]?|[A-ZĐ]{2,5}\d+))\s*(?::\s*(.*))?$",
-    re.IGNORECASE,
-)
-
-
-def code_re_for(appendix: str) -> re.Pattern[str]:
-    if appendix == "PL7":
-        return PL7_CODE_RE
-    if appendix == "PL8":
-        # PL8 includes numbered tables and official alphanumeric tables such as DD1, CN1 and HTKT2.
-        return re.compile(r"\bBảng\s+(?:\d+(?:\.\d+)*[A-Za-z]?|[A-ZĐ]{2,5}\d+)\b", re.IGNORECASE)
-    return LETTER_CODE_RE
+# PL1-PL6 use letter prefixes; PL7 uses numeric section prefixes 11-17;
+# PL8 includes numbered and official alphanumeric table identifiers.
 CHAPTER_RE = re.compile(r"^CHƯƠNG\s+([IVXLCDM]+|\d+)\b", re.IGNORECASE)
 SPACE_RE = re.compile(r"\s+")
 NUMBERISH_RE = re.compile(r"^[\d\s.,%÷+\-–—≤≥<>xX()]+$")

@@ -42,13 +42,13 @@ class DataRegressionTests(unittest.TestCase):
         self.assertEqual(len(self.meta["appendices"]), 8)
         self.assertEqual(self.meta["uniqueCodeCount"], 13832)
         self.assertEqual(self.meta["recordCount"], 13835)
-        self.assertEqual(self.meta["variantCodeCount"], 7828)
+        self.assertEqual(self.meta["variantCodeCount"], 7971)
         self.assertEqual(self.meta["pageCount"], 1889)
         self.assertEqual(self.meta["structuredTableCount"], 2880)
         self.assertEqual(self.meta["duplicateTableCodeCount"], 3)
         self.assertEqual(self.meta["genericTitleCount"], 0)
         self.assertEqual(self.meta["tableRecordCount"], 33)
-        self.assertEqual(self.meta["exactTableRecordCount"], 11408)
+        self.assertEqual(self.meta["exactTableRecordCount"], 11410)
         self.assertEqual(self.meta["pageTableRecordCount"], 13805)
 
     def test_records_per_appendix(self) -> None:
@@ -161,6 +161,22 @@ class DataRegressionTests(unittest.TestCase):
         self.assertEqual(len(by_code["SE.44421"]), 1)
         self.assertEqual(len(by_code["SE.44431"]), 1)
 
+        # Full codes already seen in text/TOC must be replaced by the stronger
+        # geometrically mapped table occurrence.
+        for code, page, base_code in [
+            ("AC.41111", 165, "AC.4111"),
+            ("AC.41211", 166, "AC.4121"),
+            ("MS.02110", 166, "MS.021"),
+            ("MS.02120", 166, "MS.021"),
+        ]:
+            self.assertEqual(len(by_code[code]), 1)
+            item = by_code[code][0]
+            self.assertEqual(item["pdfPage"], page)
+            self.assertEqual(item["baseCode"], base_code)
+            self.assertTrue(item.get("sourceTableId"))
+            self.assertIsNotNone(item.get("sourceRowIndex"))
+            self.assertIsNotNone(item.get("sourceColumnIndex"))
+
     def test_hao_phi_multiline_cells_are_vertically_aligned(self) -> None:
         details = json.loads((DATA / "details-PL1.json").read_text(encoding="utf-8"))
         table = next(t for t in details["pages"]["PL1-p5"]["tables"] if "CA.111" in t.get("codes", []))
@@ -184,6 +200,52 @@ class DataRegressionTests(unittest.TestCase):
         self.assertNotEqual(by_code["AB.4145"]["title"], "≤1000m")
         self.assertEqual(by_code["AD.122"]["title"], "THI CÔNG LỚP MÓNG CÁT MỊN GIA CỐ XI MĂNG")
         self.assertEqual(by_code["AB.1341"]["title"], "ĐẮP CÁT CÔNG TRÌNH BẰNG THỦ CÔNG")
+        self.assertIn("VẬN CHUYỂN ĐÁ HỖN HỢP", by_code["AB.5613"]["title"])
+        self.assertNotEqual(by_code["AB.5613"]["title"], "vi ≤300m")
+        self.assertIn("VẬN CHUYỂN VỮA BÊ TÔNG", by_code["AF.5212"]["title"])
+        self.assertNotEqual(by_code["AF.5212"]["title"], "bằng ô tô")
+
+        for code in ["AB.41441", "AB.41442", "AB.41443", "AB.41444"]:
+            self.assertIn("VẬN CHUYỂN ĐẤT", by_code[code]["title"])
+        self.assertIn("Cấp đất", by_code["AB.41441"]["title"])
+        self.assertIn("THI CÔNG LỚP MÓNG CÁT MỊN GIA CỐ XI MĂNG", by_code["AD.12211"]["title"])
+        self.assertNotIn("Vật liệu Xi măng", by_code["AD.12211"]["title"])
+        self.assertIn("ĐẮP CÁT CÔNG TRÌNH", by_code["AB.13411"]["title"])
+        self.assertIn("Đắp nền móng công trình", by_code["AB.13411"]["title"])
+        self.assertNotEqual(by_code["AG.11610"]["title"], "buy")
+        self.assertIn("D ≤ 70", by_code["AG.11610"]["title"])
+        self.assertNotEqual(by_code["AG.11620"]["title"], "buy")
+        self.assertIn("D > 70", by_code["AG.11620"]["title"])
+
+        bad_titles = [
+            (record["code"], record["title"])
+            for record in self.records
+            if record.get("kind") == "detail" and not structured.meaningful_title(record.get("title", ""), record.get("code", ""))
+        ]
+        self.assertEqual(bad_titles, [])
+
+    def test_every_variant_occurrence_has_exact_runtime_provenance(self) -> None:
+        details = {
+            appendix: json.loads((DATA / f"details-{appendix}.json").read_text(encoding="utf-8"))
+            for appendix in APPENDICES
+        }
+        variants = structured.collect_variant_occurrences(details)
+        by_code = defaultdict(list)
+        for record in self.records:
+            by_code[(record["appendix"], record["code"])].append(record)
+
+        missing = []
+        for occurrence in variants:
+            candidates = by_code[(occurrence["appendix"], occurrence["code"])]
+            if not any(
+                item.get("baseCode") == occurrence["baseCode"]
+                and item.get("sourceTableId") == occurrence["tableId"]
+                and item.get("sourceRowIndex") == occurrence["rowIndex"]
+                and item.get("sourceColumnIndex") == occurrence["columnIndex"]
+                for item in candidates
+            ):
+                missing.append((occurrence["appendix"], occurrence["code"], occurrence["tableId"], occurrence["rowIndex"], occurrence["columnIndex"]))
+        self.assertEqual(missing, [])
 
     def test_chapters_are_canonical_by_appendix_and_ordinal(self) -> None:
         labels: dict[str, set[str]] = defaultdict(set)

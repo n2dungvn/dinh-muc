@@ -104,6 +104,22 @@ def main() -> None:
     assert "AF.61741" in detail and "AF.61740" in detail, detail[:1200]
     assert "Cốt thép mái cống hộp" in detail, detail[:1200]
 
+    _meta, detail = dump_detail(chrome, "MS.02110")
+    assert "MS.02110" in detail and "MS.021" in detail, detail[:1200]
+    assert "Trang PDF 166" in detail, detail[:1600]
+    assert "Sử dụng cát" in detail, detail[:1200]
+
+    _meta, detail = dump_detail(chrome, "AC.41111")
+    assert "AC.41111" in detail and "AC.4111" in detail, detail[:1200]
+    assert "Trang PDF 165" in detail, detail[:1600]
+
+    _meta, detail = dump_detail(chrome, "AB.41441")
+    assert "VẬN CHUYỂN ĐẤT" in detail and "Cấp đất" in detail, detail[:1800]
+    assert "trong phạm vi" not in detail.split("Bảng định mức", 1)[0].lower(), detail[:1800]
+
+    _meta, detail = dump_detail(chrome, "AD.12211")
+    assert "THI CÔNG LỚP MÓNG CÁT MỊN GIA CỐ XI MĂNG" in detail, detail[:1800]
+
     print("standalone Chrome semantic smoke: OK")
 
 

@@ -13,6 +13,11 @@ from pathlib import Path
 
 import fitz
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+from parser_patterns import FULL_LETTER_CODE_RE, LETTER_CODE_RE, PL7_CODE_RE, PL8_TABLE_RE, code_re_for
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'data'
 SOURCE = DATA / 'norms.json'
@@ -29,21 +34,6 @@ APPENDIX_FILES = {
     'PL8': SOURCE_DIR / 'PL8-TT38-9947.pdf',
 }
 
-LETTER_CODE_RE = re.compile(r'\b[A-Z]{1,4}\.\d{3,7}\b')
-FULL_LETTER_CODE_RE = re.compile(r'^[A-Z]{1,4}\.\d{5}$')
-PL7_CODE_RE = re.compile(r'\b1[1-7]\.\d{4,6}\b')
-PL8_TABLE_RE = re.compile(
-    r'^BẢNG\s+((?:\d+(?:\.\d+)*[A-Z]?|[A-ZĐ]{2,5}\d+))\s*(?::\s*(.*))?$',
-    re.IGNORECASE,
-)
-
-
-def code_re_for(appendix: str) -> re.Pattern[str]:
-    if appendix == 'PL7':
-        return PL7_CODE_RE
-    if appendix == 'PL8':
-        return re.compile(r'\bBảng\s+(?:\d+(?:\.\d+)*[A-Za-z]?|[A-ZĐ]{2,5}\d+)\b', re.IGNORECASE)
-    return LETTER_CODE_RE
 SPACE_RE = re.compile(r'[ \t]+')
 PRIVATE_MAP = str.maketrans({
     '\uf0a3': '≤',
@@ -612,7 +602,7 @@ def normalized_plain(value: str) -> str:
 TITLE_RESOURCE_MARKERS = (
     'vat lieu', 'nhan cong', 'may thi cong', 'may va thiet bi', 'thanh phan hao phi',
 )
-TITLE_FRAGMENT_PREFIXES = ('trong pham vi', 'pham vi', 'don vi', 'ty le', 'chieu cao')
+TITLE_FRAGMENT_PREFIXES = ('trong pham vi', 'pham vi', 'don vi', 'ty le', 'chieu cao', 'vi ', 'bang ')
 TITLE_TRAILING_UNIT_RE = re.compile(r'\s+(?:ca|kg|cái|m[23]|100m[23]|%)$', re.IGNORECASE)
 
 
@@ -653,6 +643,28 @@ def choose_runtime_title(record: dict, derived_title: str | None, parent_title: 
     if meaningful_title(parent):
         return parent[:300]
     return raw or derived or f'Định mức {code}'
+
+
+def useful_variant_qualifier(value: str) -> bool:
+    text = clean_title_candidate(value)
+    if not text or len(text) > 180:
+        return False
+    norm = normalized_plain(text)
+    marker_count = sum(1 for marker in TITLE_RESOURCE_MARKERS if marker in norm)
+    if marker_count >= 2 or any(norm.startswith(marker) for marker in TITLE_RESOURCE_MARKERS):
+        return False
+    return any(ch.isalnum() for ch in text) or any(ch in '≤≥<>' for ch in text)
+
+
+def choose_variant_title(base_title: str, raw_title: str | None, label: str | None, code: str = '') -> str:
+    base = clean_title_candidate(base_title)
+    raw = clean_title_candidate(raw_title or '')
+    qualifier = clean_title_candidate(label or '')
+    if not useful_variant_qualifier(qualifier):
+        qualifier = raw if meaningful_title(raw, code) else ''
+    if qualifier and normalized_plain(qualifier) not in normalized_plain(base):
+        return f'{base} — {qualifier}'[:300]
+    return (base or qualifier or f'Định mức {code}')[:300]
 
 
 def descriptive_cell(value: str) -> bool:
@@ -842,6 +854,8 @@ def collect_variant_occurrences(details_by_appendix: dict[str, dict]) -> list[di
                         'rowIndex': row_index,
                         'columnIndex': int(variant.get('columnIndex', -1)),
                         'mapping': mapping,
+                        'rawTitle': row_title[:300],
+                        'label': label[:180],
                         'title': title[:300],
                     })
     return occurrences
@@ -1013,6 +1027,10 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
                 distinct_occurrences.append(occurrence)
         split_occurrences = distinct_occurrences if len(distinct_occurrences) > 1 else [None]
         source_occurrence_count = len(distinct_occurrences) if len(distinct_occurrences) > 1 else 1
+        page_row_occurrence = next(
+            (occurrence for occurrence in all_row_occurrences if occurrence['pageId'] == record['pageId']),
+            None,
+        )
 
         ordinal, _token, _chapter_title = parse_chapter(record.get('chapter', ''))
         chapter = chapter_labels.get((record['appendix'], ordinal), record.get('chapter', '')) if ordinal is not None else record.get('chapter', '')
@@ -1034,6 +1052,7 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
             tables = page_payload.get('tables', []) if page_payload else []
             has_page_tables = bool(tables)
             has_exact_table_row = any(record['code'] in table.get('codes', []) for table in tables)
+            provenance_occurrence = occurrence or page_row_occurrence
             item = {
                 'id': f"{record['id']}-o{occurrence_index}" if len(distinct_occurrences) > 1 else record['id'],
                 'code': record['code'],
@@ -1051,27 +1070,30 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
                 'hasTable': has_exact_table_row,
                 'sourceTextOccurrenceCount': len(record.get('sourceOccurrences', [])),
             }
-            if len(distinct_occurrences) > 1 and occurrence:
+            if provenance_occurrence:
                 item.update({
-                    'sourceOccurrence': occurrence_index,
-                    'sourceOccurrenceCount': source_occurrence_count,
-                    'sourceTableId': occurrence['tableId'],
-                    'sourceRowIndex': occurrence['rowIndex'],
+                    'sourceTableId': provenance_occurrence['tableId'],
+                    'sourceRowIndex': provenance_occurrence['rowIndex'],
                 })
+                if len(distinct_occurrences) > 1 and occurrence:
+                    item['sourceOccurrence'] = occurrence_index
+                    item['sourceOccurrenceCount'] = source_occurrence_count
                 occurrence_warnings: list[dict] = []
                 for table in tables:
-                    if table.get('id') != occurrence['tableId']:
+                    if table.get('id') != provenance_occurrence['tableId']:
                         continue
                     for issue in table.get('issues', []):
                         if issue.get('code') != record['code']:
                             continue
-                        if issue.get('rowIndex') is not None and issue['rowIndex'] != occurrence['rowIndex']:
+                        if issue.get('rowIndex') is not None and issue['rowIndex'] != provenance_occurrence['rowIndex']:
                             continue
-                        if issue.get('rowIndexes') and occurrence['rowIndex'] not in issue['rowIndexes']:
+                        if issue.get('rowIndexes') and provenance_occurrence['rowIndex'] not in issue['rowIndexes']:
                             continue
                         occurrence_warnings.append(issue)
                 if occurrence_warnings:
                     item['warnings'] = occurrence_warnings
+                elif warnings.get(record['id']):
+                    item['warnings'] = warnings[record['id']]
             elif warnings.get(record['id']):
                 item['warnings'] = warnings[record['id']]
             compact_records.append(item)
@@ -1079,21 +1101,50 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
     base_runtime: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for item in compact_records:
         base_runtime[(item['appendix'], item['code'])].append(item)
-    existing_codes = {(item['appendix'], item['code']) for item in compact_records}
     variants_by_code: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for occurrence in variant_occurrences:
         variants_by_code[(occurrence['appendix'], occurrence['code'])].append(occurrence)
     for (appendix, full_code), occurrences in sorted(variants_by_code.items()):
-        if (appendix, full_code) in existing_codes:
-            continue
-        for occurrence_index, occurrence in enumerate(occurrences, start=1):
+        unique_occurrences: list[dict] = []
+        seen_variant_positions: set[tuple[str, str, int, int]] = set()
+        for occurrence in occurrences:
+            pos = (occurrence['pageId'], occurrence['tableId'], occurrence['rowIndex'], occurrence['columnIndex'])
+            if pos not in seen_variant_positions:
+                seen_variant_positions.add(pos)
+                unique_occurrences.append(occurrence)
+
+        existing_items = [
+            item for item in compact_records
+            if item['appendix'] == appendix and item['code'] == full_code
+        ]
+        represented_positions = {
+            (item.get('pageId'), item.get('sourceTableId'), item.get('sourceRowIndex'), item.get('sourceColumnIndex'))
+            for item in existing_items if item.get('baseCode')
+        }
+        new_items: list[dict] = []
+        for occurrence_index, occurrence in enumerate(unique_occurrences, start=1):
+            pos = (occurrence['pageId'], occurrence['tableId'], occurrence['rowIndex'], occurrence['columnIndex'])
+            if pos in represented_positions:
+                continue
             candidates = base_runtime.get((appendix, occurrence['baseCode']), [])
-            base_item = next((item for item in candidates if item.get('pageId') == occurrence['pageId']), candidates[0] if candidates else None)
+            base_item = next(
+                (item for item in candidates if item.get('pageId') == occurrence['pageId']),
+                candidates[0] if candidates else None,
+            )
             if base_item is None:
                 continue
-            title = occurrence.get('title') or base_item['title']
+            title = choose_variant_title(
+                base_item['title'],
+                occurrence.get('rawTitle') or occurrence.get('title'),
+                occurrence.get('label'),
+                full_code,
+            )
+            source_text_count = max(
+                [item.get('sourceTextOccurrenceCount', 0) for item in existing_items] +
+                [base_item.get('sourceTextOccurrenceCount', 1)]
+            )
             item = {
-                'id': f"{appendix}-{full_code.replace('.', '-')}-v{occurrence_index}" if len(occurrences) > 1 else f"{appendix}-{full_code.replace('.', '-')}",
+                'id': f"{appendix}-{full_code.replace('.', '-')}-v{occurrence_index}" if len(unique_occurrences) > 1 else f"{appendix}-{full_code.replace('.', '-')}",
                 'code': full_code,
                 'title': title,
                 'appendix': appendix,
@@ -1115,12 +1166,23 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
                 'hasExactTableRow': True,
                 'hasPageTables': True,
                 'hasTable': True,
-                'sourceTextOccurrenceCount': base_item.get('sourceTextOccurrenceCount', 1),
+                'sourceTextOccurrenceCount': source_text_count,
             }
-            if len(occurrences) > 1:
+            if len(unique_occurrences) > 1:
                 item['sourceOccurrence'] = occurrence_index
-                item['sourceOccurrenceCount'] = len(occurrences)
-            compact_records.append(item)
+                item['sourceOccurrenceCount'] = len(unique_occurrences)
+            new_items.append(item)
+
+        if new_items:
+            # A geometrically mapped variant is stronger evidence than a text/TOC record
+            # with the same full code. Keep existing structured variants, replace raw collisions.
+            compact_records = [
+                item for item in compact_records
+                if not (
+                    item['appendix'] == appendix and item['code'] == full_code and not item.get('baseCode')
+                )
+            ]
+            compact_records.extend(new_items)
 
     meta = dict(source['meta'])
     appendix_counts = Counter(r['appendix'] for r in compact_records)

@@ -43,10 +43,10 @@ PL8 tra theo toàn bộ số bảng chính thức: `Bảng 1.1`, `Bảng 2.1` đ
 Kết quả full rebuild từ 08 PDF TT38/CV9947:
 
 - **13.832** mã/bảng tra cứu duy nhất.
-- **13.835** record, trong đó **7.828** record là mã đầy đủ được phục hồi từ hậu tố cột của bảng nguồn.
+- **13.835** record, trong đó **7.971** record là mã đầy đủ được phục hồi từ hậu tố cột của bảng nguồn; khi cùng mã đã xuất hiện ở text/mục lục, record có geometry bảng (`table/row/column`) được ưu tiên.
 - **1.889** trang PDF.
 - **2.880** bảng hình học được nhận dạng.
-- **11.408** record có dòng/mã nguồn gắn trực tiếp với bảng.
+- **11.410** record có dòng/mã nguồn gắn trực tiếp với bảng.
 - **13.805** record có bảng trên trang nguồn.
 - **33** bảng định mức chi phí của PL8.
 - **0** tiêu đề generic sau chuẩn hóa.
@@ -60,7 +60,7 @@ Các mã runtime có nhiều occurrence được giữ riêng chỉ còn: `BD.29
 - `data/index.json`: chỉ mục runtime.
 - `data/details-PL1.json` ... `data/details-PL8.json`: text trang và bảng hình học.
 - `scripts/build_index.py`: đọc 08 PDF TT38/CV9947, tạo record thô và checksum.
-- `scripts/build_structured_data.py`: nhận dạng bảng theo geometry PDF, căn các dòng hao phí theo tọa độ dọc, phục hồi mã đầy đủ từ hậu tố cột + context subgroup, chấm chất lượng title để tránh lấy thành phần hao phí làm tên công tác, chuẩn hóa chương và tạo runtime data.
+- `scripts/build_structured_data.py`: nhận dạng bảng theo geometry PDF, căn các dòng hao phí theo tọa độ dọc, phục hồi mã đầy đủ từ hậu tố cột + context subgroup, ưu tiên provenance bảng khi va chạm text/mục lục, chuẩn hóa title cho cả mã gốc và mã đầy đủ, chuẩn hóa chương và tạo runtime data.
 - `scripts/build_standalone_html.py`: đóng gói toàn bộ ứng dụng vào `Tra_cuu_dinh_muc.html`.
 
 ## Rebuild database
