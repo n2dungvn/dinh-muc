@@ -131,8 +131,11 @@ def _header_value_for_column(row: list[str], column_index: int) -> tuple[str, bo
             continue
         if any(ch.isalpha() for ch in value):
             return value, False
-        # A numeric cell marks a separate sub-column; do not inherit across it.
+        # Comparison thresholds in merged headers (≤12, >12...) apply to the
+        # blank sub-columns to their right until another threshold starts.
         if NUMBERISH_CELL_RE.fullmatch(value):
+            if any(symbol in value for symbol in ('≤', '≥', '<', '>')):
+                return value, False
             break
     return '', False
 
@@ -144,6 +147,9 @@ def _numeric_header_value(value: str, semantic_header: str) -> str:
         return value
     if '%' in header and '%' not in value:
         return f'{value}%'
+    unit_match = re.search(r'\((m|cm|mm|km|kg/m3|kg/m³|tấn)\)', header, re.IGNORECASE)
+    if unit_match and not re.search(r'[A-Za-zÀ-ỹ]', value):
+        return f'{value} {unit_match.group(1)}'
     return value
 
 
@@ -249,6 +255,53 @@ def contextual_variant_suffix(
     return suffix, False
 
 
+VARIANT_MATCH_STOPWORDS = {
+    'be', 'tong', 'cong', 'tac', 'xay', 'dung', 'dvt', 'cac', 'loai', 'bang', 'may',
+}
+
+
+def _variant_match_tokens(value: str) -> set[str]:
+    return {
+        token for token in re.findall(r'[a-z0-9]+', normalized_plain(value))
+        if len(token) > 1 and token not in VARIANT_MATCH_STOPWORDS
+    }
+
+
+def _repeated_base_occurrence_index(
+    row: list[str], appendix: str, base_code: str, label: str, repeated_count: int
+) -> int | None:
+    if repeated_count <= 1:
+        return 0
+    occurrence_titles = aligned_code_occurrence_titles(row, appendix)
+    label_tokens = _variant_match_tokens(label)
+    if not label_tokens:
+        return None
+    scored: list[tuple[int, int]] = []
+    for occurrence_index in range(repeated_count):
+        title = occurrence_titles.get((base_code, occurrence_index), '')
+        title_tokens = _variant_match_tokens(title)
+        scored.append((len(label_tokens & title_tokens), occurrence_index))
+    scored.sort(reverse=True)
+    if scored and scored[0][0] > 0 and (len(scored) == 1 or scored[0][0] > scored[1][0]):
+        return scored[0][1]
+    return None
+
+
+def _suffix_family_occurrence_index(source_suffix: str, all_suffixes: list[str], repeated_count: int) -> int | None:
+    if repeated_count <= 1 or len(source_suffix) < 2:
+        return 0 if repeated_count <= 1 else None
+    families: list[str] = []
+    for suffix in all_suffixes:
+        if len(suffix) < 2:
+            return None
+        family = suffix[0]
+        if family not in families:
+            families.append(family)
+    if len(families) != repeated_count or source_suffix[0] not in families:
+        return None
+    return families.index(source_suffix[0])
+
+
 def derive_variant_codes(rows: list[list[str]], appendix: str, context_code: str | None = None) -> list[dict]:
     if appendix not in {'PL1', 'PL2', 'PL3', 'PL4', 'PL5', 'PL6'}:
         return []
@@ -320,6 +373,22 @@ def derive_variant_codes(rows: list[list[str]], appendix: str, context_code: str
                 full_code = f'{prefix}.{digits}{effective_suffix}'
                 if not LETTER_CODE_RE.fullmatch(full_code):
                     continue
+                label = variant_label(rows, row_index, column_index, appendix)
+                matched_occurrence = _repeated_base_occurrence_index(
+                    row, appendix, base_code, label, repeated_count
+                )
+                if matched_occurrence is not None:
+                    base_occurrence_index = matched_occurrence
+                else:
+                    family_occurrence = _suffix_family_occurrence_index(
+                        suffix, source_suffixes, repeated_count
+                    )
+                    if family_occurrence is not None:
+                        base_occurrence_index = family_occurrence
+                    elif repeated_count > 1 and repeated_count == len(assigned_cells):
+                        base_occurrence_index = assigned_index
+                    else:
+                        base_occurrence_index = 0
                 variants.append({
                     'code': full_code,
                     'baseCode': base_code,
@@ -328,10 +397,10 @@ def derive_variant_codes(rows: list[list[str]], appendix: str, context_code: str
                     'rowIndex': row_index,
                     'suffixRowIndex': suffix_row_index,
                     'columnIndex': column_index,
-                    'baseOccurrenceIndex': assigned_index if repeated_count > 1 and repeated_count == len(assigned_cells) else 0,
+                    'baseOccurrenceIndex': base_occurrence_index,
                     'mapping': 'context-corrected' if context_corrected else mapping,
                     'contextCode': context_code or '',
-                    'label': variant_label(rows, row_index, column_index, appendix),
+                    'label': label,
                 })
     seen: set[tuple[str, int, int]] = set()
     unique: list[dict] = []

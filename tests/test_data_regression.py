@@ -245,6 +245,25 @@ class DataRegressionTests(unittest.TestCase):
         self.assertIn("≤ 1,0 km", by_code["AF.5212"]["title"])
         self.assertIn("≤300m", by_code["AB.5613"]["title"])
 
+        # Repeated short base codes can span several columns per work occurrence.
+        self.assertIn("trên cạn", by_code["AC.21111"]["title"].lower())
+        self.assertNotIn("dưới nước", by_code["AC.21111"]["title"].lower())
+        self.assertIn("dưới nước", by_code["AC.21121"]["title"].lower())
+        self.assertNotIn("trên cạn", by_code["AC.21121"]["title"].lower())
+        self.assertIn("Bê tông cầu máng", by_code["AF.15120"]["title"])
+        self.assertIn("Cầu máng thường", by_code["AF.15120"]["title"])
+        self.assertNotIn("buồng xoắn", by_code["AF.15120"]["title"].lower())
+        self.assertIn("Cầu máng vỏ mỏng", by_code["AF.15130"]["title"])
+        self.assertIn("Bê tông bản đáy Bê tông nền", by_code["AF.44130"]["title"])
+        self.assertNotIn("lót móng", by_code["AF.44130"]["title"].lower())
+
+        # Numeric thresholds in merged headers must propagate to every sub-column.
+        self.assertIn("≤ 12 m", by_code["AC.22112"]["title"])
+        self.assertIn("Cấp đất — II", by_code["AC.22112"]["title"])
+        self.assertIn("> 12 m", by_code["AC.22122"]["title"])
+        self.assertIn("Cấp đất — II", by_code["AC.22122"]["title"])
+        self.assertNotEqual(by_code["AC.22112"]["title"], by_code["AC.22122"]["title"])
+
         bad_titles = [
             (record["code"], record["title"])
             for record in self.records
@@ -276,6 +295,44 @@ class DataRegressionTests(unittest.TestCase):
             ):
                 missing.append((occurrence["appendix"], occurrence["code"], occurrence["tableId"], occurrence["rowIndex"], occurrence["columnIndex"]))
         self.assertEqual(missing, [])
+
+    def test_repeated_base_variants_follow_unique_title_match(self) -> None:
+        mismatches = []
+        for appendix in [f"PL{i}" for i in range(1, 7)]:
+            details = json.loads((DATA / f"details-{appendix}.json").read_text(encoding="utf-8"))
+            for page in details["pages"].values():
+                for table in page.get("tables", []):
+                    for row_index, row in enumerate(table.get("rows", [])):
+                        occurrences = structured.code_occurrences_from_rows([row], appendix)
+                        repeated = Counter(
+                            item["code"]
+                            for item in occurrences
+                            if len(item["code"].split(".", 1)[1]) < 5
+                        )
+                        for base_code, count in repeated.items():
+                            if count <= 1:
+                                continue
+                            titles = structured.aligned_code_occurrence_titles(row, appendix)
+                            variants = [
+                                item for item in table.get("variants", [])
+                                if item.get("baseCode") == base_code and item.get("rowIndex") == row_index
+                            ]
+                            for variant in variants:
+                                label_tokens = structured._variant_match_tokens(variant.get("label", ""))
+                                scores = sorted(
+                                    [
+                                        (
+                                            len(label_tokens & structured._variant_match_tokens(titles.get((base_code, occurrence_index), ""))),
+                                            occurrence_index,
+                                        )
+                                        for occurrence_index in range(count)
+                                    ],
+                                    reverse=True,
+                                )
+                                if scores and scores[0][0] > 0 and (len(scores) == 1 or scores[0][0] > scores[1][0]):
+                                    if variant.get("baseOccurrenceIndex", 0) != scores[0][1]:
+                                        mismatches.append((appendix, page["pdfPage"], base_code, variant["code"]))
+        self.assertEqual(mismatches, [])
 
     def test_chapters_are_canonical_by_appendix_and_ordinal(self) -> None:
         labels: dict[str, set[str]] = defaultdict(set)
@@ -341,8 +398,8 @@ class ParserRegressionTests(unittest.TestCase):
             ["", "", "", "200", "220", "240", "350"],
             ["AC.4111", "Công tác", "", "", "", "", ""],
         ]
-        self.assertEqual(structured.variant_label(rows, 2, 3, "PL2"), "Hàm lượng xi măng (kg/m3) — 200")
-        self.assertEqual(structured.variant_label(rows, 2, 4, "PL2"), "Hàm lượng xi măng (kg/m3) — 220")
+        self.assertEqual(structured.variant_label(rows, 2, 3, "PL2"), "Hàm lượng xi măng (kg/m3) — 200 kg/m3")
+        self.assertEqual(structured.variant_label(rows, 2, 4, "PL2"), "Hàm lượng xi măng (kg/m3) — 220 kg/m3")
 
         ratio_rows = [
             ["", "", "", "Trạm trộn 20-25m3/h", ""],
@@ -351,6 +408,37 @@ class ParserRegressionTests(unittest.TestCase):
             ["AD.122", "", "", "", ""],
         ]
         self.assertEqual(structured.variant_label(ratio_rows, 3, 4, "PL2"), "Trạm trộn 20-25m3/h — Tỷ lệ xi măng (%) — 8%")
+
+        merged_rows = [
+            ["", "", "", "", "Chiều dài cọc (m)", "", "", ""],
+            ["", "", "", "", "≤ 12", "", "> 12", ""],
+            ["", "", "", "", "Cấp đất", "", "", ""],
+            ["", "", "", "", "I", "II", "I", "II"],
+            ["AC.221", "Đóng cọc", "", "", "", "", "", ""],
+        ]
+        self.assertEqual(structured.variant_label(merged_rows, 4, 5, "PL2"), "≤ 12 m — Cấp đất — II")
+        self.assertEqual(structured.variant_label(merged_rows, 4, 7, "PL2"), "> 12 m — Cấp đất — II")
+
+    def test_repeated_base_occurrence_mapping(self) -> None:
+        details = json.loads((DATA / "details-PL2.json").read_text(encoding="utf-8"))
+        records = json.loads((DATA / "index.json").read_text(encoding="utf-8"))["records"]
+        targets = {
+            "AC.21121": 1,
+            "AF.15120": 1,
+            "AF.15130": 1,
+            "AF.44130": 1,
+        }
+        for code, expected_occurrence in targets.items():
+            record = next(item for item in records if item["appendix"] == "PL2" and item["code"] == code)
+            table = next(
+                table for table in details["pages"][record["pageId"]]["tables"]
+                if table["id"] == record["sourceTableId"]
+            )
+            variant = next(item for item in table.get("variants", []) if item["code"] == code)
+            self.assertEqual(variant.get("baseOccurrenceIndex"), expected_occurrence, code)
+
+        self.assertEqual(structured._suffix_family_occurrence_index("21", ["11", "12", "21", "22"], 2), 1)
+        self.assertEqual(structured._suffix_family_occurrence_index("12", ["11", "12", "21", "22"], 2), 0)
 
     def test_title_quality_rejects_fragments_and_resource_lists(self) -> None:
         ab4144 = {"code": "AB.4144", "title": "Ôtô tự đổ 12 t ca"}
