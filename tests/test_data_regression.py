@@ -161,6 +161,18 @@ class DataRegressionTests(unittest.TestCase):
         self.assertEqual(len(by_code["SE.44421"]), 1)
         self.assertEqual(len(by_code["SE.44431"]), 1)
 
+        # Numeric-only header values are semantic qualifiers, not noise.
+        for code, value in [("AC.41111", "200"), ("AC.41112", "220"), ("AC.41113", "240"), ("AC.41114", "350")]:
+            self.assertIn("Hàm lượng xi măng (kg/m3)", by_code[code][0]["title"])
+            self.assertIn(value, by_code[code][0]["title"])
+        for code, ratio in [
+            ("AD.12211", "6%"), ("AD.12212", "8%"),
+            ("AD.12221", "6%"), ("AD.12222", "8%"),
+            ("AD.12231", "6%"), ("AD.12232", "8%"),
+        ]:
+            self.assertIn("Tỷ lệ xi măng (%)", by_code[code][0]["title"])
+            self.assertIn(ratio, by_code[code][0]["title"])
+
         # Full codes already seen in text/TOC must be replaced by the stronger
         # geometrically mapped table occurrence.
         for code, page, base_code in [
@@ -217,10 +229,28 @@ class DataRegressionTests(unittest.TestCase):
         self.assertNotEqual(by_code["AG.11620"]["title"], "buy")
         self.assertIn("D > 70", by_code["AG.11620"]["title"])
 
+        # Exact row work title must outrank a stale/generic base title.
+        self.assertIn("D = 76 cm", by_code["CE.12420"]["title"])
+        self.assertNotIn("D = 34 cm", by_code["CE.12420"]["title"])
+        self.assertIn("phun bi", by_code["MS.02120"]["title"].lower())
+        self.assertNotIn("phun cát", by_code["MS.02120"]["title"].lower())
+        self.assertIn("15x20x40", by_code["SB.34120"]["title"])
+        self.assertNotIn("20x20x40", by_code["SB.34120"]["title"])
+        self.assertIn("Xây mố", by_code["AE.11410"]["title"])
+        self.assertNotIn("AE.11500", by_code["AE.11410"]["title"])
+        self.assertIn("Cốt thép mái cống hộp, mái hầm chui dân sinh", by_code["AF.61741"]["title"])
+        self.assertNotIn("Cốt thép sàn mái", by_code["AF.61741"]["title"])
+
+        # Continuation-row conditions are part of the work identity.
+        self.assertIn("≤ 1,0 km", by_code["AF.5212"]["title"])
+        self.assertIn("≤300m", by_code["AB.5613"]["title"])
+
         bad_titles = [
             (record["code"], record["title"])
             for record in self.records
-            if record.get("kind") == "detail" and not structured.meaningful_title(record.get("title", ""), record.get("code", ""))
+            if record.get("kind") == "detail"
+            and not structured.meaningful_title(record.get("title", ""), record.get("code", ""))
+            and not structured.meaningful_exact_row_title(record.get("title", ""), record.get("code", ""))
         ]
         self.assertEqual(bad_titles, [])
 
@@ -304,6 +334,23 @@ class ParserRegressionTests(unittest.TestCase):
         self.assertEqual(structured.contextual_variant_suffix("AF.617", "11", "AF.61740"), ("41", True))
         self.assertEqual(structured.contextual_variant_suffix("AF.617", "12", "AF.61740"), ("42", True))
         self.assertEqual(structured.contextual_variant_suffix("AF.617", "21", ""), ("21", False))
+
+    def test_variant_label_keeps_numeric_discriminators(self) -> None:
+        rows = [
+            ["", "", "", "Hàm lượng xi măng (kg/m3)", "", "", ""],
+            ["", "", "", "200", "220", "240", "350"],
+            ["AC.4111", "Công tác", "", "", "", "", ""],
+        ]
+        self.assertEqual(structured.variant_label(rows, 2, 3, "PL2"), "Hàm lượng xi măng (kg/m3) — 200")
+        self.assertEqual(structured.variant_label(rows, 2, 4, "PL2"), "Hàm lượng xi măng (kg/m3) — 220")
+
+        ratio_rows = [
+            ["", "", "", "Trạm trộn 20-25m3/h", ""],
+            ["", "", "", "Tỷ lệ xi măng (%)", ""],
+            ["", "", "", "6", "8"],
+            ["AD.122", "", "", "", ""],
+        ]
+        self.assertEqual(structured.variant_label(ratio_rows, 3, 4, "PL2"), "Trạm trộn 20-25m3/h — Tỷ lệ xi măng (%) — 8%")
 
     def test_title_quality_rejects_fragments_and_resource_lists(self) -> None:
         ab4144 = {"code": "AB.4144", "title": "Ôtô tự đổ 12 t ca"}

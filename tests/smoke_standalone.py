@@ -119,6 +119,21 @@ def main() -> None:
 
     _meta, detail = dump_detail(chrome, "AD.12211")
     assert "THI CÔNG LỚP MÓNG CÁT MỊN GIA CỐ XI MĂNG" in detail, detail[:1800]
+    assert "6%" in detail, detail[:1800]
+
+    _meta, detail = dump_detail(chrome, "CE.12420")
+    assert "D = 76 cm" in detail and "D = 34 cm" not in detail.split("Bảng định mức", 1)[0], detail[:1800]
+
+    _meta, detail = dump_detail(chrome, "MS.02120")
+    assert "phun bi" in detail.lower(), detail[:1800]
+    assert "Sử dụng bi thép" in detail, detail[:1800]
+
+    _meta, detail = dump_detail(chrome, "SB.34120")
+    assert "15x20x40" in detail and "Chiều dày 15cm" in detail, detail[:1800]
+
+    _meta, detail = dump_detail(chrome, "AE.11410")
+    assert "Xây mố" in detail and "AE.11500" not in detail.split("Bảng định mức", 1)[0], detail[:1800]
+    assert "≤ 2" in detail, detail[:1800]
 
     print("standalone Chrome semantic smoke: OK")
 
