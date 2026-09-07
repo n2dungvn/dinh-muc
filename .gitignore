@@ -1,0 +1,14 @@
+node_modules/
+.nuxt/
+.output/
+.DS_Store
+*.log
+*.out
+*.err
+__pycache__/
+.env
+.env.*
+
+# Legacy legal datasets: retained locally for history only, never commit/use as current build input.
+source_vbhn36/
+Thong tu 12.2021.BXD-*.pdf

@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Python syntax
+        run: python -m py_compile scripts/build_index.py scripts/build_structured_data.py scripts/build_standalone_html.py
+      - name: Data regression tests
+        run: python -m unittest tests/test_data_regression.py
+      - name: JavaScript logic tests
+        run: node tests/test_app_logic.js
+      - name: Rebuild standalone HTML
+        run: python scripts/build_standalone_html.py
+      - name: Standalone HTML is up to date
+        run: git diff --exit-code -- Tra_cuu_dinh_muc.html
+      - name: Standalone browser smoke
+        run: python tests/smoke_standalone.py

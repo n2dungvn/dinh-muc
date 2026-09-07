@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Tra cứu định mức xây dựng theo Thông tư 38/2026/TT-BXD và Công văn 9947/BXD-VPB">
+  <title>Tra cứu định mức - TT38/2026/TT-BXD</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b5cab'/%3E%3Ctext x='32' y='42' text-anchor='middle' font-size='34' font-family='Arial' font-weight='700' fill='white'%3E%C4%90M%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-title">TRA CỨU ĐỊNH MỨC XÂY DỰNG</div>
+        <div class="brand-subtitle">Theo Thông tư 38/2026/TT-BXD · 08 phụ lục thay thế theo Công văn 9947/BXD-VPB</div>
+      </div>
+      <div class="topbar-right">
+        <div class="topbar-author">Tác giả: Nguyễn Ngọc Dũng - Phòng QLTK - Khối XD PPP - Sungroup</div>
+        <div class="topbar-meta" id="topbarMeta">Đang nạp dữ liệu...</div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="nav-tabs">
+    <div class="container nav-tabs-inner" role="tablist" aria-label="Điều hướng ứng dụng">
+      <button id="tabSearch" class="nav-tab active" data-view="search" role="tab" aria-selected="true" aria-controls="searchView">Tra cứu định mức</button>
+      <button id="tabAppendices" class="nav-tab" data-view="appendices" role="tab" aria-selected="false" aria-controls="appendicesView">Danh mục phụ lục</button>
+      <button id="tabGuide" class="nav-tab" data-view="guide" role="tab" aria-selected="false" aria-controls="guideView">Hướng dẫn</button>
+    </div>
+  </nav>
+
+  <div class="legal-banner current" role="status">
+    <div class="container legal-banner-inner">
+      <strong>Dữ liệu theo Thông tư 38/2026/TT-BXD, hiệu lực 01/07/2026.</strong>
+      <span>Database rebuild sạch từ 08 phụ lục I-VIII đã được thay thế theo Công văn 9947/BXD-VPB ngày 29/06/2026; không dùng dữ liệu 36/VBHN-BXD làm đầu vào.</span>
+      <a href="https://moc.gov.vn/pl/Pages/ChiTietVanBan.aspx?TypeVB=1&vID=742" target="_blank" rel="noopener noreferrer">Nguồn Bộ Xây dựng</a>
+    </div>
+  </div>
+
+  <main class="container main-content">
+    <section id="searchView" class="view active" role="tabpanel" aria-labelledby="tabSearch">
+      <div class="search-panel">
+        <div class="search-title">Tìm kiếm định mức</div>
+        <div class="search-row">
+          <div class="search-box-wrap">
+            <input
+              id="searchInput"
+              class="search-input"
+              type="search"
+              autocomplete="off"
+              aria-label="Nhập mã hiệu hoặc tên công tác cần tra cứu"
+              placeholder="Nhập mã hiệu, số bảng hoặc tên công tác, ví dụ: CA.11100, AA.11100, Bảng 1.1, bê tông..."
+            >
+            <button id="clearSearch" class="clear-btn" type="button" title="Xóa tìm kiếm" aria-label="Xóa nội dung tìm kiếm">×</button>
+          </div>
+          <button id="searchButton" class="primary-btn" type="button">Tìm kiếm</button>
+        </div>
+
+        <div class="filter-row">
+          <label class="filter-field">
+            <span>Phụ lục</span>
+            <select id="appendixFilter">
+              <option value="">Tất cả phụ lục</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span>Loại mã</span>
+            <select id="kindFilter">
+              <option value="">Tất cả</option>
+              <option value="group">Nhóm định mức</option>
+              <option value="detail">Mã chi tiết</option>
+              <option value="table">Bảng định mức chi phí (PL8)</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span>Dữ liệu bảng</span>
+            <select id="tableFilter">
+              <option value="">Tất cả</option>
+              <option value="exact">Có dòng mã trong bảng</option>
+              <option value="page">Trang nguồn có bảng</option>
+              <option value="none">Trang nguồn chưa phát hiện bảng</option>
+            </select>
+          </label>
+          <label class="filter-field grow">
+            <span>Chương</span>
+            <select id="chapterFilter">
+              <option value="">Tất cả chương</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="quick-searches">
+          <span>Tra nhanh:</span>
+          <button type="button" data-query="bê tông">Bê tông</button>
+          <button type="button" data-query="đào đất">Đào đất</button>
+          <button type="button" data-query="cọc">Cọc</button>
+          <button type="button" data-query="ván khuôn">Ván khuôn</button>
+          <button type="button" data-query="thí nghiệm">Thí nghiệm</button>
+          <button type="button" data-query="quản lý dự án">Quản lý dự án</button>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <section class="results-pane">
+          <div class="pane-header">
+            <div>
+              <strong>Kết quả tra cứu</strong>
+              <span id="resultCount" class="muted" aria-live="polite">0 kết quả</span>
+            </div>
+            <div id="searchStatus" class="muted" aria-live="polite"></div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="results-table">
+              <thead>
+                <tr>
+                  <th class="col-code">Mã / Bảng</th>
+                  <th>Nội dung định mức</th>
+                  <th class="col-appendix">Phụ lục</th>
+                  <th class="col-page">Trang</th>
+                </tr>
+              </thead>
+              <tbody id="resultsBody">
+                <tr>
+                  <td colspan="4" class="empty-cell">Đang nạp dữ liệu định mức...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pagination" id="pagination"></div>
+        </section>
+
+        <aside class="detail-pane" id="detailPane">
+          <div class="detail-empty">
+            <div class="detail-empty-icon">⌕</div>
+            <strong>Chọn một định mức</strong>
+            <span>Thông tin chi tiết và nội dung trang nguồn sẽ hiển thị tại đây.</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="appendicesView" class="view" role="tabpanel" aria-labelledby="tabAppendices">
+      <div class="simple-card">
+        <h2>Danh mục 8 phụ lục định mức</h2>
+        <div id="appendixCards" class="appendix-grid"></div>
+      </div>
+    </section>
+
+    <section id="guideView" class="view" role="tabpanel" aria-labelledby="tabGuide">
+      <div class="simple-card guide-content">
+        <h2>Hướng dẫn tra cứu</h2>
+        <ol>
+          <li>Nhập mã hiệu định mức hoặc từ khóa tên công tác vào ô tìm kiếm.</li>
+          <li>Có thể gõ tiếng Việt có dấu hoặc không dấu.</li>
+          <li>Dùng bộ lọc Phụ lục, Loại mã, Dữ liệu bảng và Chương để thu hẹp kết quả.</li>
+          <li>Bấm vào một dòng kết quả để xem thông tin trang nguồn và các mã liên quan.</li>
+          <li>Khi mở một mã, địa chỉ sẽ có dạng <code>#code=AA.11100</code>; có thể sao chép URL để mở lại đúng mã đó.</li>
+          <li>Phụ lục VIII tra theo số bảng chính thức như <code>Bảng 1.1</code>, <code>Bảng 2.1</code>, <code>Bảng 2.4</code> hoặc theo tên nội dung chi phí.</li>
+        </ol>
+        <div class="note-box">
+          Dữ liệu được xây dựng lại từ 08 phụ lục I-VIII của Thông tư 38/2026/TT-BXD theo bản thay thế tại Công văn 9947/BXD-VPB ngày 29/06/2026. Khi lập hồ sơ chính thức vẫn cần đối chiếu văn bản và tài liệu nguồn tại thời điểm áp dụng.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div>Công cụ hỗ trợ tra cứu nhanh dữ liệu theo Thông tư 38/2026/TT-BXD và 08 phụ lục thay thế tại Công văn 9947/BXD-VPB. Khi sử dụng trong hồ sơ chính thức, cần đối chiếu văn bản và tài liệu nguồn hiện hành của Bộ Xây dựng.</div>
+    </div>
+  </footer>
+
+  <div id="loadingOverlay" class="loading-overlay" role="status" aria-live="polite" aria-label="Đang nạp bộ định mức">
+    <div class="loader-card">
+      <div class="spinner"></div>
+      <div>Đang nạp bộ định mức...</div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
