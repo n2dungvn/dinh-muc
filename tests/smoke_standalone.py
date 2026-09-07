@@ -153,6 +153,23 @@ def main() -> None:
     heading = detail.split("Bảng định mức", 1)[0]
     assert "> 12 m" in heading and "Cấp đất" in heading and "II" in heading, detail[:2200]
 
+    _meta, detail = dump_detail(chrome, "AF.73631")
+    heading = detail.split("Bảng định mức", 1)[0]
+    assert "> 18 mm" in heading and "≤ 25 m" in heading, detail[:2400]
+    assert "≤ 18 mm" not in heading, detail[:2400]
+
+    _meta, detail = dump_detail(chrome, "AF.44130")
+    heading = detail.split("Bảng định mức", 1)[0]
+    assert "Bê tông nền" in heading and "bản đáy" not in heading.lower(), detail[:2200]
+
+    _meta, detail = dump_detail(chrome, "AC.24521")
+    heading = detail.split("Bảng định mức", 1)[0]
+    assert "Cấp đất" in heading and "II" in heading and "D400 mm" in heading, detail[:2600]
+
+    _meta, detail = dump_detail(chrome, "MO.07110")
+    heading = detail.split("Bảng định mức", 1)[0]
+    assert "273 mm" in heading and "12,0 mm" in heading, detail[:2400]
+
     print("standalone Chrome semantic smoke: OK")
 
 

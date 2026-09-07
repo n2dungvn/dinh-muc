@@ -254,8 +254,9 @@ class DataRegressionTests(unittest.TestCase):
         self.assertIn("Cầu máng thường", by_code["AF.15120"]["title"])
         self.assertNotIn("buồng xoắn", by_code["AF.15120"]["title"].lower())
         self.assertIn("Cầu máng vỏ mỏng", by_code["AF.15130"]["title"])
-        self.assertIn("Bê tông bản đáy Bê tông nền", by_code["AF.44130"]["title"])
-        self.assertNotIn("lót móng", by_code["AF.44130"]["title"].lower())
+        self.assertEqual(by_code["AF.44120"]["title"], "Bê tông bản đáy")
+        self.assertEqual(by_code["AF.44130"]["title"], "Bê tông nền")
+        self.assertNotIn("bản đáy", by_code["AF.44130"]["title"].lower())
 
         # Numeric thresholds in merged headers must propagate to every sub-column.
         self.assertIn("≤ 12 m", by_code["AC.22112"]["title"])
@@ -263,6 +264,41 @@ class DataRegressionTests(unittest.TestCase):
         self.assertIn("> 12 m", by_code["AC.22122"]["title"])
         self.assertIn("Cấp đất — II", by_code["AC.22122"]["title"])
         self.assertNotEqual(by_code["AC.22112"]["title"], by_code["AC.22122"]["title"])
+
+        # Geometry boundaries of merged headers must be respected exactly.
+        self.assertIn("≤ 18 mm", by_code["AF.73621"]["title"])
+        self.assertIn("≤ 25 m", by_code["AF.73621"]["title"])
+        self.assertIn("> 18 mm", by_code["AF.73631"]["title"])
+        self.assertIn("≤ 25 m", by_code["AF.73631"]["title"])
+        self.assertNotIn("≤ 18 mm", by_code["AF.73631"]["title"])
+
+        # Width/depth values in AB.113 are separate semantic dimensions.
+        expected_depths = {
+            "AB.11351": "≤1 m",
+            "AB.11362": "≤2 m",
+            "AB.11373": "≤3 m",
+            "AB.11384": ">3 m",
+        }
+        for code, depth in expected_depths.items():
+            title = by_code[code]["title"]
+            self.assertIn("Rộng (m) — >3 m", title)
+            self.assertIn(f"Sâu (m) — {depth}", title)
+            depth_tail = title.split("Sâu (m) — ", 1)[1].split(" — Cấp đất", 1)[0]
+            self.assertEqual(depth_tail, depth)
+
+        # Outer header levels are required to distinguish variant records.
+        self.assertIn("Cấp đất — I", by_code["AC.24511"]["title"])
+        self.assertIn("Cấp đất — II", by_code["AC.24521"]["title"])
+        self.assertIn("Cấp đất — I", by_code["AC.24611"]["title"])
+        self.assertIn("Cấp đất — II", by_code["AC.24621"]["title"])
+        self.assertIn("219 mm", by_code["MO.07108"]["title"])
+        self.assertIn("273 mm", by_code["MO.07110"]["title"])
+        self.assertIn("Bản mặt cầu", by_code["AF.14310"]["title"])
+        self.assertIn("Lan can, gờ chắn", by_code["AF.14320"]["title"])
+        self.assertNotEqual(by_code["AF.14310"]["title"], by_code["AF.14320"]["title"])
+        self.assertIn("Lát gạch chỉ", by_code["AK.51110"]["title"])
+        self.assertIn("Lát gạch thẻ", by_code["AK.51120"]["title"])
+        self.assertNotEqual(by_code["AK.51110"]["title"], by_code["AK.51120"]["title"])
 
         bad_titles = [
             (record["code"], record["title"])
@@ -295,6 +331,34 @@ class DataRegressionTests(unittest.TestCase):
             ):
                 missing.append((occurrence["appendix"], occurrence["code"], occurrence["tableId"], occurrence["rowIndex"], occurrence["columnIndex"]))
         self.assertEqual(missing, [])
+
+    def test_variant_source_labels_never_collapse_to_same_runtime_title(self) -> None:
+        runtime = {
+            (record["appendix"], record["code"], record.get("sourceTableId"), record.get("sourceColumnIndex")): record
+            for record in self.records
+        }
+        groups = defaultdict(list)
+        for appendix in [f"PL{i}" for i in range(1, 7)]:
+            details = json.loads((DATA / f"details-{appendix}.json").read_text(encoding="utf-8"))
+            for page in details["pages"].values():
+                for table in page.get("tables", []):
+                    for variant in table.get("variants", []):
+                        record = runtime.get((appendix, variant["code"], table["id"], variant.get("columnIndex")))
+                        groups[(appendix, table["id"], variant.get("baseCode"))].append(
+                            (variant["code"], variant.get("label", ""), record.get("title") if record else None)
+                        )
+
+        collisions = []
+        for key, items in groups.items():
+            by_title = defaultdict(list)
+            for item in items:
+                by_title[item[2]].append(item)
+            for title, same_title in by_title.items():
+                distinct_labels = {item[1] for item in same_title if item[1]}
+                if title and len(distinct_labels) > 1:
+                    collisions.append((key, title, same_title))
+        self.assertEqual(collisions, [])
+        self.assertGreater(self.meta.get("variantTitleDisambiguationCount", 0), 0)
 
     def test_repeated_base_variants_follow_unique_title_match(self) -> None:
         mismatches = []
@@ -416,8 +480,8 @@ class ParserRegressionTests(unittest.TestCase):
             ["", "", "", "", "I", "II", "I", "II"],
             ["AC.221", "Đóng cọc", "", "", "", "", "", ""],
         ]
-        self.assertEqual(structured.variant_label(merged_rows, 4, 5, "PL2"), "≤ 12 m — Cấp đất — II")
-        self.assertEqual(structured.variant_label(merged_rows, 4, 7, "PL2"), "> 12 m — Cấp đất — II")
+        self.assertEqual(structured.variant_label(merged_rows, 4, 5, "PL2"), "Chiều dài cọc (m) — ≤ 12 m — Cấp đất — II")
+        self.assertEqual(structured.variant_label(merged_rows, 4, 7, "PL2"), "Chiều dài cọc (m) — > 12 m — Cấp đất — II")
 
     def test_repeated_base_occurrence_mapping(self) -> None:
         details = json.loads((DATA / "details-PL2.json").read_text(encoding="utf-8"))
@@ -426,7 +490,7 @@ class ParserRegressionTests(unittest.TestCase):
             "AC.21121": 1,
             "AF.15120": 1,
             "AF.15130": 1,
-            "AF.44130": 1,
+            "AF.44130": 2,
         }
         for code, expected_occurrence in targets.items():
             record = next(item for item in records if item["appendix"] == "PL2" and item["code"] == code)

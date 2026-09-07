@@ -118,21 +118,29 @@ def align_rows_to_pdf_geometry(page: fitz.Page, table: object, rows: list[list[s
     return aligned
 
 
-def _header_value_for_column(row: list[str], column_index: int) -> tuple[str, bool]:
+def _header_value_for_column(
+    row: list[str], column_index: int, owner_row: list[int | None] | None = None
+) -> tuple[str, bool]:
+    if owner_row is not None:
+        if column_index >= len(owner_row):
+            return '', False
+        owner = owner_row[column_index]
+        if owner is None or owner >= len(row):
+            return '', False
+        value = clean_cell(row[owner]).replace('\n', ' ').strip()
+        return (value, owner == column_index) if value else ('', False)
+
     if column_index < len(row):
         direct = clean_cell(row[column_index]).replace('\n', ' ').strip()
         if direct:
             return direct, True
-    # Merged PDF headers are often extracted only in the left-most cell of a span.
-    # Inherit the nearest textual header to the left for blank cells in that span.
+    # Legacy fallback for synthetic/unit-test rows without geometry metadata.
     for left in range(min(column_index - 1, len(row) - 1), -1, -1):
         value = clean_cell(row[left]).replace('\n', ' ').strip()
         if not value:
             continue
         if any(ch.isalpha() for ch in value):
             return value, False
-        # Comparison thresholds in merged headers (≤12, >12...) apply to the
-        # blank sub-columns to their right until another threshold starts.
         if NUMBERISH_CELL_RE.fullmatch(value):
             if any(symbol in value for symbol in ('≤', '≥', '<', '>')):
                 return value, False
@@ -153,21 +161,26 @@ def _numeric_header_value(value: str, semantic_header: str) -> str:
     return value
 
 
-def variant_label(rows: list[list[str]], data_row_index: int, column_index: int, appendix: str = '') -> str:
+def variant_label(
+    rows: list[list[str]],
+    data_row_index: int,
+    column_index: int,
+    appendix: str = '',
+    header_owner_map: list[list[int | None]] | None = None,
+) -> str:
     parts: list[str] = []
     semantic_header = ''
     code_re = code_re_for(appendix) if appendix else None
-    for row in rows[:data_row_index]:
+    for row_index, row in enumerate(rows[:data_row_index]):
         # Previous data rows may sit above the target row in one long table. They
         # are not headers and their numeric quantities must never become labels.
         if code_re and any(code_re.search(cell) for cell in row):
             continue
-        value, direct = _header_value_for_column(row, column_index)
+        owner_row = header_owner_map[row_index] if header_owner_map and row_index < len(header_owner_map) else None
+        value, direct = _header_value_for_column(row, column_index, owner_row)
         if not value:
             continue
         if NUMBERISH_CELL_RE.fullmatch(value):
-            # Numeric-only cells are meaningful discriminators only when a semantic
-            # header has already established what the number means (%, kg/m3, etc.).
             if not semantic_header:
                 continue
             value = _numeric_header_value(value, semantic_header)
@@ -175,7 +188,9 @@ def variant_label(rows: list[list[str]], data_row_index: int, column_index: int,
             semantic_header = value
         if value not in parts:
             parts.append(value)
-    return ' — '.join(parts[-3:])[:180]
+    # Keep the full semantic hierarchy. Truncating to the last three levels can
+    # erase the outer discriminator (soil class, diameter family, work type...).
+    return ' — '.join(parts)[:300]
 
 
 NUMBERISH_CELL_RE = re.compile(r'^[\d\s.,%+\-–—≤≥<>]+$')
@@ -302,7 +317,12 @@ def _suffix_family_occurrence_index(source_suffix: str, all_suffixes: list[str],
     return families.index(source_suffix[0])
 
 
-def derive_variant_codes(rows: list[list[str]], appendix: str, context_code: str | None = None) -> list[dict]:
+def derive_variant_codes(
+    rows: list[list[str]],
+    appendix: str,
+    context_code: str | None = None,
+    header_owner_map: list[list[int | None]] | None = None,
+) -> list[dict]:
     if appendix not in {'PL1', 'PL2', 'PL3', 'PL4', 'PL5', 'PL6'}:
         return []
     variants: list[dict] = []
@@ -373,7 +393,7 @@ def derive_variant_codes(rows: list[list[str]], appendix: str, context_code: str
                 full_code = f'{prefix}.{digits}{effective_suffix}'
                 if not LETTER_CODE_RE.fullmatch(full_code):
                     continue
-                label = variant_label(rows, row_index, column_index, appendix)
+                label = variant_label(rows, row_index, column_index, appendix, header_owner_map)
                 matched_occurrence = _repeated_base_occurrence_index(
                     row, appendix, base_code, label, repeated_count
                 )
@@ -602,6 +622,49 @@ def table_issues(appendix: str, codes: list[str], rows: list[list[str]] | None =
     return issues
 
 
+def table_header_owner_map(table: object, source_row_indexes: list[int], col_count: int) -> list[list[int | None]]:
+    source_rows = list(getattr(table, 'rows', []) or [])
+    if not source_rows or col_count <= 0:
+        return [[None] * col_count for _ in source_row_indexes]
+
+    # Derive an atomic center for each logical column independently. Some PDF
+    # tables contain phantom columns that are merged in every row, so no single
+    # row has all `col_count` cells. The narrowest cell ever seen at a column
+    # index is the best available atomic representative for that column.
+    centers: list[float | None] = []
+    for column in range(col_count):
+        candidates = [
+            row.cells[column]
+            for row in source_rows
+            if column < len(row.cells) and row.cells[column] is not None
+        ]
+        if not candidates:
+            centers.append(None)
+            continue
+        cell = min(candidates, key=lambda item: float(item[2]) - float(item[0]))
+        centers.append((float(cell[0]) + float(cell[2])) / 2)
+
+    result: list[list[int | None]] = []
+    for source_index in source_row_indexes:
+        if source_index >= len(source_rows):
+            result.append([None] * col_count)
+            continue
+        cells = source_rows[source_index].cells
+        owners: list[int | None] = []
+        for center in centers:
+            owner = None
+            if center is not None:
+                for candidate_index, cell in enumerate(cells):
+                    if cell is None:
+                        continue
+                    if float(cell[0]) - 0.5 <= center <= float(cell[2]) + 0.5:
+                        owner = candidate_index
+                        break
+            owners.append(owner)
+        result.append(owners)
+    return result
+
+
 def table_context_code(page: fitz.Page, table: object, appendix: str) -> str:
     if appendix not in {'PL1', 'PL2', 'PL3', 'PL4', 'PL5', 'PL6'}:
         return ''
@@ -641,9 +704,10 @@ def extract_page_tables(pdf_path: str, appendix: str, page_indexes: list[int]) -
                 if nonempty < 4:
                     continue
                 rows = align_rows_to_pdf_geometry(page, table, rows, source_row_indexes)
+                header_owner_map = table_header_owner_map(table, source_row_indexes, col_count)
                 context_code = table_context_code(page, table, appendix)
                 base_codes = ordered_codes_from_rows(rows, appendix)
-                variants = derive_variant_codes(rows, appendix, context_code)
+                variants = derive_variant_codes(rows, appendix, context_code, header_owner_map)
                 codes = list(dict.fromkeys(base_codes + [variant['code'] for variant in variants]))
                 issues = table_issues(appendix, base_codes, rows)
                 tables_payload.append({
@@ -651,6 +715,7 @@ def extract_page_tables(pdf_path: str, appendix: str, page_indexes: list[int]) -
                     'headerRows': detect_header_rows(rows, appendix),
                     'codes': codes,
                     'rows': rows,
+                    'headerOwnerMap': header_owner_map,
                     'contextCode': context_code,
                     'variants': variants,
                     'issues': issues,
@@ -812,6 +877,47 @@ def choose_variant_title(base_title: str, raw_title: str | None, label: str | No
     return primary[:300]
 
 
+def append_variant_disambiguator(title: str, qualifier: str, limit: int = 300) -> str:
+    title = clean_title_candidate(title)
+    qualifier = clean_title_candidate(qualifier)[:160]
+    if not qualifier:
+        return title[:limit]
+    separator = ' — '
+    budget = max(0, limit - len(separator) - len(qualifier))
+    prefix = title[:budget].rstrip(' ,;:-–—')
+    return f'{prefix}{separator}{qualifier}' if prefix else qualifier[:limit]
+
+
+def disambiguate_variant_titles(records: list[dict]) -> int:
+    groups: dict[tuple[str, str, str], list[dict]] = defaultdict(list)
+    for item in records:
+        if not item.get('baseCode') or not item.get('sourceTableId'):
+            continue
+        groups[(item['appendix'], item['sourceTableId'], item['baseCode'])].append(item)
+
+    changed = 0
+    for items in groups.values():
+        by_title: dict[str, list[dict]] = defaultdict(list)
+        for item in items:
+            by_title[normalized_plain(item.get('title', ''))].append(item)
+        for same_title_items in by_title.values():
+            labels = {
+                normalized_plain(item.get('variantLabel', ''))
+                for item in same_title_items
+                if useful_variant_qualifier(item.get('variantLabel', ''))
+            }
+            if len(labels) <= 1:
+                continue
+            for item in same_title_items:
+                qualifier = item.get('variantLabel', '')
+                if not useful_variant_qualifier(qualifier):
+                    continue
+                item['title'] = append_variant_disambiguator(item['title'], qualifier)
+                item['titleDisambiguated'] = True
+                changed += 1
+    return changed
+
+
 def descriptive_cell(value: str) -> bool:
     text = clean_cell(value).replace('\n', ' ').strip()
     if not text or not any(ch.isalpha() for ch in text):
@@ -862,10 +968,17 @@ def aligned_code_occurrence_titles(row: list[str], appendix: str) -> dict[tuple[
             starts.append((slot, code, occurrence_index))
     if not starts:
         return {}
+    grouped_parts: dict[tuple[str, int], list[tuple[int, str]]] = defaultdict(list)
+    for slot, line in enumerate(title_lines):
+        text = clean_cell(line).strip()
+        if not text:
+            continue
+        nearest = min(starts, key=lambda item: (abs(item[0] - slot), item[0] > slot, item[0]))
+        grouped_parts[(nearest[1], nearest[2])].append((slot, text))
+
     result: dict[tuple[str, int], str] = {}
-    for index, (start, code, occurrence_index) in enumerate(starts):
-        end = starts[index + 1][0] if index + 1 < len(starts) else slot_count
-        parts = [clean_cell(line).strip() for line in title_lines[start:end] if clean_cell(line).strip()]
+    for _start, code, occurrence_index in starts:
+        parts = [text for _slot, text in sorted(grouped_parts.get((code, occurrence_index), []))]
         title = SPACE_RE.sub(' ', ' '.join(parts)).strip()
         if descriptive_cell(title):
             result[(code, occurrence_index)] = title[:240]
@@ -879,7 +992,55 @@ def aligned_code_titles(row: list[str], appendix: str) -> dict[str, str]:
     return result
 
 
-def aligned_code_conditions(row: list[str], appendix: str) -> dict[str, str]:
+def _condition_header_for_column(
+    rows: list[list[str]],
+    data_row_index: int,
+    column_index: int,
+    appendix: str = '',
+    header_owner_map: list[list[int | None]] | None = None,
+) -> str:
+    code_re = code_re_for(appendix) if appendix else None
+    for row_index in range(data_row_index - 1, -1, -1):
+        row = rows[row_index]
+        # Never use a previous data row as a semantic header. This was the source
+        # of leaked conditions such as AB.414's previous transport-distance row.
+        if code_re and any(code_re.search(cell) for cell in row):
+            continue
+        owner_row = header_owner_map[row_index] if header_owner_map and row_index < len(header_owner_map) else None
+        value, _direct = _header_value_for_column(row, column_index, owner_row)
+        value = clean_title_candidate(value)
+        if not value or not any(ch.isalpha() for ch in value):
+            continue
+        norm = normalized_plain(value)
+        if norm in TITLE_STOP or norm in {'cong tac xay dung', 'ten cong tac'}:
+            continue
+        return value
+    return ''
+
+
+def _condition_value_text(value: str) -> str:
+    text = clean_title_candidate(value)
+    if not text or not any(symbol in text for symbol in ('≤', '≥', '<', '>')):
+        return ''
+    # Conditions should be compact numeric/range expressions. Reject prose cells
+    # that merely contain a comparison somewhere inside a work description.
+    if len(text.split()) > 5:
+        return ''
+    norm = normalized_plain(text)
+    if norm.startswith('vi '):
+        text = text[3:].strip()
+    return text
+
+
+def aligned_code_conditions_for_table(
+    rows: list[list[str]],
+    data_row_index: int,
+    appendix: str,
+    header_owner_map: list[list[int | None]] | None = None,
+) -> dict[str, str]:
+    if data_row_index < 0 or data_row_index >= len(rows):
+        return {}
+    row = rows[data_row_index]
     code_re = code_re_for(appendix)
     code_col = next((index for index, cell in enumerate(row) if code_re.search(cell)), -1)
     if code_col < 0:
@@ -892,24 +1053,40 @@ def aligned_code_conditions(row: list[str], appendix: str) -> dict[str, str]:
             starts.append((slot, match.group(0)))
     if not starts:
         return {}
-    candidate_columns = list(range(code_col + 1, min(len(row), code_col + 3)))
-    result: dict[str, str] = {}
-    for index, (start, code) in enumerate(starts):
-        end = starts[index + 1][0] if index + 1 < len(starts) else slot_count
-        parts: list[str] = []
-        for column_index in candidate_columns:
-            lines = row[column_index].split('\n')
-            lines += [''] * max(0, slot_count - len(lines))
-            for line in lines[start:end]:
-                text = clean_cell(line).strip()
-                if text and any(symbol in text for symbol in ('≤', '≥', '<', '>')) and text not in parts:
-                    parts.append(text)
-        if parts:
-            condition = ' '.join(parts)
-            if normalized_plain(condition).startswith('vi '):
-                condition = condition[condition.lower().find('vi ') + 3:].strip()
-            result.setdefault(code, condition[:120])
-    return result
+
+    result_parts: dict[str, list[str]] = defaultdict(list)
+    for column_index in range(code_col + 1, min(len(row), code_col + 3)):
+        lines = row[column_index].split('\n')
+        lines += [''] * max(0, slot_count - len(lines))
+        entries = [
+            (slot, condition)
+            for slot, text in enumerate(lines[:slot_count])
+            if (condition := _condition_value_text(text))
+        ]
+        if not entries:
+            continue
+        header = _condition_header_for_column(rows, data_row_index, column_index, appendix, header_owner_map)
+
+        assignments: dict[str, str] = {}
+        if len(entries) == 1 and len(starts) > 1:
+            assignments = {code: entries[0][1] for _slot, code in starts}
+        else:
+            for code_slot, code in starts:
+                _value_slot, value = min(entries, key=lambda item: abs(item[0] - code_slot))
+                assignments[code] = value
+
+        for code, raw_value in assignments.items():
+            value = _numeric_header_value(raw_value, header) if header else raw_value
+            part = f'{header} — {value}' if header else value
+            if part not in result_parts[code]:
+                result_parts[code].append(part)
+
+    return {code: ' — '.join(parts)[:180] for code, parts in result_parts.items() if parts}
+
+
+def aligned_code_conditions(row: list[str], appendix: str) -> dict[str, str]:
+    # Compatibility helper for unit tests/callers without table context.
+    return aligned_code_conditions_for_table([row], 0, appendix, None)
 
 
 def derive_inline_heading_titles(details_by_appendix: dict[str, dict]) -> dict[tuple[str, str], str]:
@@ -1004,7 +1181,12 @@ def collect_table_row_occurrences(details_by_appendix: dict[str, dict]) -> dict[
                     if not row_codes:
                         continue
                     title = table_row_title(row, appendix)
-                    conditions = aligned_code_conditions(row, appendix)
+                    conditions = aligned_code_conditions_for_table(
+                        table.get('rows', []),
+                        row_index,
+                        appendix,
+                        table.get('headerOwnerMap'),
+                    )
                     for code in dict.fromkeys(row_codes):
                         occurrences[(appendix, code)].append({
                             'pageId': page_id,
@@ -1146,7 +1328,12 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
                 for table in tables:
                     rows = table.get('rows', [])
                     base_codes = ordered_codes_from_rows(rows, appendix)
-                    variants = derive_variant_codes(rows, appendix, table.get('contextCode') or '')
+                    variants = derive_variant_codes(
+                        rows,
+                        appendix,
+                        table.get('contextCode') or '',
+                        table.get('headerOwnerMap'),
+                    )
                     table['variants'] = variants
                     table['codes'] = list(dict.fromkeys(base_codes + [variant['code'] for variant in variants]))
                     table['issues'] = table_issues(appendix, base_codes, rows)
@@ -1360,6 +1547,8 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
                 'sourceRowIndex': occurrence['rowIndex'],
                 'sourceColumnIndex': occurrence['columnIndex'],
                 'variantMapping': occurrence.get('mapping', ''),
+                'variantLabel': occurrence.get('label', ''),
+                'baseOccurrenceIndex': occurrence.get('baseOccurrenceIndex', 0),
                 'hasExactTableRow': True,
                 'hasPageTables': True,
                 'hasTable': True,
@@ -1380,6 +1569,8 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
                 )
             ]
             compact_records.extend(new_items)
+
+    title_disambiguation_count = disambiguate_variant_titles(compact_records)
 
     meta = dict(source['meta'])
     appendix_counts = Counter(r['appendix'] for r in compact_records)
@@ -1405,6 +1596,7 @@ def build_outputs(workers: int, only_appendix: str | None = None, limit: int | N
         'genericTitleCount': sum(1 for r in compact_records if r['title'] == f"Định mức {r['code']}"),
         'tableRecordCount': sum(1 for r in compact_records if r.get('kind') == 'table'),
         'variantCodeCount': sum(1 for r in compact_records if r.get('baseCode')),
+        'variantTitleDisambiguationCount': title_disambiguation_count,
         'structuredDataVersion': 5,
     })
     index_payload = {'meta': meta, 'records': compact_records}
