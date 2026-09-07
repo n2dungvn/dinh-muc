@@ -1,0 +1,145 @@
+{
+  "meta": {
+    "oracleKind": "manual_pdf_review",
+    "sourcePdf": "source_tt38_9947/PL2-TT38-9947.pdf",
+    "note": "Static oracle curated from direct PDF review. Do not regenerate this file with build_structured_data.py or any production title parser."
+  },
+  "cases": [
+    {
+      "code": "AA.32111",
+      "appendix": "PL2",
+      "pdfPage": 17,
+      "baseOccurrenceIndex": 0,
+      "mustContain": ["Tháo dỡ bằng máy hàn"],
+      "mustNotContain": ["cần cẩu"]
+    },
+    {
+      "code": "AA.32121",
+      "appendix": "PL2",
+      "pdfPage": 17,
+      "baseOccurrenceIndex": 1,
+      "mustContain": ["cần cẩu", "cắt thép bằng máy hàn"],
+      "mustNotContain": []
+    },
+    {
+      "code": "AD.34110",
+      "appendix": "PL2",
+      "pdfPage": 198,
+      "baseOccurrenceIndex": 0,
+      "mustContain": ["dải phân cách cứng"],
+      "mustNotContain": ["dải phân cách mềm", "tôn lượn sóng"]
+    },
+    {
+      "code": "AD.34120",
+      "appendix": "PL2",
+      "pdfPage": 198,
+      "baseOccurrenceIndex": 1,
+      "mustContain": ["dải phân cách mềm"],
+      "mustNotContain": ["dải phân cách cứng", "tôn lượn sóng"]
+    },
+    {
+      "code": "AD.34130",
+      "appendix": "PL2",
+      "pdfPage": 198,
+      "baseOccurrenceIndex": 2,
+      "mustContain": ["tôn lượn sóng"],
+      "mustNotContain": ["dải phân cách mềm"]
+    },
+    {
+      "code": "AC.21121",
+      "appendix": "PL2",
+      "pdfPage": 131,
+      "baseOccurrenceIndex": 1,
+      "mustContain": ["Đóng cọc ống bê tông cốt thép dưới nước", "Dưới nước", "≤550 mm"],
+      "mustNotContain": ["trên cạn", "Thép trên cạn"]
+    },
+    {
+      "code": "AC.21122",
+      "appendix": "PL2",
+      "pdfPage": 131,
+      "baseOccurrenceIndex": 1,
+      "mustContain": ["Đóng cọc ống bê tông cốt thép dưới nước", "Dưới nước", "≤800 mm"],
+      "mustNotContain": ["trên cạn", "Thép trên cạn"]
+    },
+    {
+      "code": "AC.21123",
+      "appendix": "PL2",
+      "pdfPage": 131,
+      "baseOccurrenceIndex": 1,
+      "mustContain": ["Đóng cọc ống bê tông cốt thép dưới nước", "Dưới nước", "≤1000 mm"],
+      "mustNotContain": ["trên cạn", "Thép trên cạn"]
+    },
+    {
+      "code": "AF.15110",
+      "appendix": "PL2",
+      "pdfPage": 339,
+      "baseOccurrenceIndex": 0,
+      "mustContain": ["Bê tông buồng xoắn, ống hút"],
+      "mustNotContain": ["cầu máng"]
+    },
+    {
+      "code": "AF.15120",
+      "appendix": "PL2",
+      "pdfPage": 339,
+      "baseOccurrenceIndex": 1,
+      "mustContain": ["Bê tông cầu máng", "Cầu máng thường"],
+      "mustNotContain": ["buồng xoắn", "ống hút"]
+    },
+    {
+      "code": "AF.15130",
+      "appendix": "PL2",
+      "pdfPage": 339,
+      "baseOccurrenceIndex": 1,
+      "mustContain": ["Bê tông cầu máng", "Cầu máng vỏ mỏng"],
+      "mustNotContain": ["buồng xoắn", "ống hút"]
+    },
+    {
+      "code": "AG.52311",
+      "appendix": "PL2",
+      "pdfPage": 536,
+      "baseOccurrenceIndex": 0,
+      "mustContain": ["Tấm bản"],
+      "mustNotContain": ["Dầm", "Vòi voi"]
+    },
+    {
+      "code": "AG.52321",
+      "appendix": "PL2",
+      "pdfPage": 536,
+      "baseOccurrenceIndex": 1,
+      "mustContain": ["Dầm"],
+      "mustNotContain": ["Tấm bản", "Vòi voi"]
+    },
+    {
+      "code": "AG.52331",
+      "appendix": "PL2",
+      "pdfPage": 536,
+      "baseOccurrenceIndex": 2,
+      "mustContain": ["Vòi voi"],
+      "mustNotContain": ["Tấm bản", "Dầm"]
+    },
+    {
+      "code": "AG.52411",
+      "appendix": "PL2",
+      "pdfPage": 537,
+      "baseOccurrenceIndex": 0,
+      "mustContain": ["Tấm bản"],
+      "mustNotContain": ["Dầm", "Vòi voi"]
+    },
+    {
+      "code": "AG.52421",
+      "appendix": "PL2",
+      "pdfPage": 537,
+      "baseOccurrenceIndex": 1,
+      "mustContain": ["Dầm"],
+      "mustNotContain": ["Tấm bản", "Vòi voi"]
+    },
+    {
+      "code": "AG.52431",
+      "appendix": "PL2",
+      "pdfPage": 537,
+      "baseOccurrenceIndex": 2,
+      "mustContain": ["Vòi voi"],
+      "mustNotContain": ["Tấm bản", "Dầm"]
+    }
+  ]
+}

@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
+FIXTURES = ROOT / "tests" / "fixtures"
 APPENDICES = [f"PL{i}" for i in range(1, 9)]
 
 
@@ -22,6 +23,39 @@ def load_module(name: str, relative_path: str):
 
 build_index = load_module("build_index", "scripts/build_index.py")
 structured = load_module("build_structured_data", "scripts/build_structured_data.py")
+
+
+def iter_repeated_base_rows():
+    for appendix in [f"PL{i}" for i in range(1, 7)]:
+        details = json.loads((DATA / f"details-{appendix}.json").read_text(encoding="utf-8"))
+        for page in details["pages"].values():
+            for table in page.get("tables", []):
+                for row_index, row in enumerate(table.get("rows", [])):
+                    occurrences = structured.code_occurrences_from_rows([row], appendix)
+                    repeated = Counter(
+                        item["code"]
+                        for item in occurrences
+                        if len(item["code"].split(".", 1)[1]) < 5
+                    )
+                    for base_code, count in repeated.items():
+                        if count <= 1:
+                            continue
+                        variants = [
+                            item for item in table.get("variants", [])
+                            if item.get("baseCode") == base_code and item.get("rowIndex") == row_index
+                        ]
+                        yield appendix, page, table, row_index, row, base_code, count, variants
+
+
+def assert_record_matches_manual_oracle(testcase: unittest.TestCase, record: dict, case: dict) -> None:
+    testcase.assertEqual(record["appendix"], case["appendix"], case["code"])
+    testcase.assertEqual(record["pdfPage"], case["pdfPage"], case["code"])
+    testcase.assertEqual(record.get("baseOccurrenceIndex", 0), case["baseOccurrenceIndex"], case["code"])
+    title_folded = record["title"].casefold()
+    for expected in case["mustContain"]:
+        testcase.assertIn(expected.casefold(), title_folded, (case["code"], expected, record["title"]))
+    for forbidden in case["mustNotContain"]:
+        testcase.assertNotIn(forbidden.casefold(), title_folded, (case["code"], forbidden, record["title"]))
 
 
 class DataRegressionTests(unittest.TestCase):
@@ -394,36 +428,19 @@ class DataRegressionTests(unittest.TestCase):
     def test_repeated_base_suffix_families_match_occurrence_index(self) -> None:
         mismatches = []
         checked = 0
-        for appendix in [f"PL{i}" for i in range(1, 7)]:
-            details = json.loads((DATA / f"details-{appendix}.json").read_text(encoding="utf-8"))
-            for page in details["pages"].values():
-                for table in page.get("tables", []):
-                    for row_index, row in enumerate(table.get("rows", [])):
-                        occurrences = structured.code_occurrences_from_rows([row], appendix)
-                        repeated = Counter(
-                            item["code"]
-                            for item in occurrences
-                            if len(item["code"].split(".", 1)[1]) < 5
-                        )
-                        for base_code, count in repeated.items():
-                            if count <= 1:
-                                continue
-                            variants = [
-                                item for item in table.get("variants", [])
-                                if item.get("baseCode") == base_code and item.get("rowIndex") == row_index
-                            ]
-                            suffixes = [item.get("sourceSuffix", item.get("suffix", "")) for item in variants]
-                            for variant in variants:
-                                expected = structured._suffix_family_occurrence_index(
-                                    variant.get("sourceSuffix", variant.get("suffix", "")), suffixes, count
-                                )
-                                if expected is None:
-                                    continue
-                                checked += 1
-                                if variant.get("baseOccurrenceIndex", 0) != expected:
-                                    mismatches.append(
-                                        (appendix, page["pdfPage"], base_code, variant["code"], variant.get("baseOccurrenceIndex"), expected)
-                                    )
+        for appendix, page, _table, _row_index, _row, base_code, count, variants in iter_repeated_base_rows():
+            suffixes = [item.get("sourceSuffix", item.get("suffix", "")) for item in variants]
+            for variant in variants:
+                expected = structured._suffix_family_occurrence_index(
+                    variant.get("sourceSuffix", variant.get("suffix", "")), suffixes, count
+                )
+                if expected is None:
+                    continue
+                checked += 1
+                if variant.get("baseOccurrenceIndex", 0) != expected:
+                    mismatches.append(
+                        (appendix, page["pdfPage"], base_code, variant["code"], variant.get("baseOccurrenceIndex"), expected)
+                    )
         self.assertGreater(checked, 100)
         self.assertEqual(mismatches, [])
 
@@ -483,47 +500,51 @@ class DataRegressionTests(unittest.TestCase):
 
     def test_repeated_base_variants_follow_unique_title_match(self) -> None:
         mismatches = []
-        for appendix in [f"PL{i}" for i in range(1, 7)]:
-            details = json.loads((DATA / f"details-{appendix}.json").read_text(encoding="utf-8"))
-            for page in details["pages"].values():
-                for table in page.get("tables", []):
-                    for row_index, row in enumerate(table.get("rows", [])):
-                        occurrences = structured.code_occurrences_from_rows([row], appendix)
-                        repeated = Counter(
-                            item["code"]
-                            for item in occurrences
-                            if len(item["code"].split(".", 1)[1]) < 5
+        for appendix, page, _table, _row_index, row, base_code, count, variants in iter_repeated_base_rows():
+            titles = structured.aligned_code_occurrence_titles(row, appendix)
+            suffixes = [item.get("sourceSuffix", item.get("suffix", "")) for item in variants]
+            for variant in variants:
+                family_occurrence = structured._suffix_family_occurrence_index(
+                    variant.get("sourceSuffix", variant.get("suffix", "")), suffixes, count
+                )
+                if family_occurrence is not None:
+                    continue
+                label_tokens = structured._variant_match_tokens(variant.get("label", ""))
+                scores = sorted(
+                    [
+                        (
+                            len(label_tokens & structured._variant_match_tokens(titles.get((base_code, occurrence_index), ""))),
+                            occurrence_index,
                         )
-                        for base_code, count in repeated.items():
-                            if count <= 1:
-                                continue
-                            titles = structured.aligned_code_occurrence_titles(row, appendix)
-                            variants = [
-                                item for item in table.get("variants", [])
-                                if item.get("baseCode") == base_code and item.get("rowIndex") == row_index
-                            ]
-                            suffixes = [item.get("sourceSuffix", item.get("suffix", "")) for item in variants]
-                            for variant in variants:
-                                family_occurrence = structured._suffix_family_occurrence_index(
-                                    variant.get("sourceSuffix", variant.get("suffix", "")), suffixes, count
-                                )
-                                if family_occurrence is not None:
-                                    continue
-                                label_tokens = structured._variant_match_tokens(variant.get("label", ""))
-                                scores = sorted(
-                                    [
-                                        (
-                                            len(label_tokens & structured._variant_match_tokens(titles.get((base_code, occurrence_index), ""))),
-                                            occurrence_index,
-                                        )
-                                        for occurrence_index in range(count)
-                                    ],
-                                    reverse=True,
-                                )
-                                if scores and scores[0][0] > 0 and (len(scores) == 1 or scores[0][0] > scores[1][0]):
-                                    if variant.get("baseOccurrenceIndex", 0) != scores[0][1]:
-                                        mismatches.append((appendix, page["pdfPage"], base_code, variant["code"]))
+                        for occurrence_index in range(count)
+                    ],
+                    reverse=True,
+                )
+                if scores and scores[0][0] > 0 and (len(scores) == 1 or scores[0][0] > scores[1][0]):
+                    if variant.get("baseOccurrenceIndex", 0) != scores[0][1]:
+                        mismatches.append((appendix, page["pdfPage"], base_code, variant["code"]))
         self.assertEqual(mismatches, [])
+
+    def test_manual_pdf_variant_title_oracle(self) -> None:
+        oracle = json.loads((FIXTURES / "variant_title_oracle.json").read_text(encoding="utf-8"))
+        self.assertEqual(oracle["meta"]["oracleKind"], "manual_pdf_review")
+        self.assertEqual(oracle["meta"]["sourcePdf"], "source_tt38_9947/PL2-TT38-9947.pdf")
+        self.assertGreaterEqual(len(oracle["cases"]), 15)
+
+        by_code = {record["code"]: record for record in self.records if record["code"] in {case["code"] for case in oracle["cases"]}}
+        self.assertEqual(len(by_code), len(oracle["cases"]))
+        for case in oracle["cases"]:
+            assert_record_matches_manual_oracle(self, by_code[case["code"]], case)
+
+    def test_manual_pdf_oracle_catches_neighbor_title_mutation(self) -> None:
+        oracle = json.loads((FIXTURES / "variant_title_oracle.json").read_text(encoding="utf-8"))
+        case = next(item for item in oracle["cases"] if item["code"] == "AC.21121")
+        original = next(record for record in self.records if record["code"] == "AC.21121")
+        mutated = dict(original)
+        mutated["title"] = original["title"] + " — trên cạn"
+
+        with self.assertRaises(AssertionError):
+            assert_record_matches_manual_oracle(self, mutated, case)
 
     def test_chapters_are_canonical_by_appendix_and_ordinal(self) -> None:
         labels: dict[str, set[str]] = defaultdict(set)
