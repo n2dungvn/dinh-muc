@@ -1,8 +1,37 @@
-# Tra cứu định mức - TT38/2026/TT-BXD + CV9947/BXD-VPB
+# Tra cứu định mức xây dựng theo TT38 và TT85/2026/TT-BXD
 
-Ứng dụng static tra cứu định mức xây dựng được rebuild sạch theo **Thông tư 38/2026/TT-BXD ngày 26/06/2026**, có hiệu lực từ **01/07/2026**, sử dụng **08 phụ lục I-VIII thay thế theo Công văn 9947/BXD-VPB ngày 29/06/2026**.
+Mở **[Tra_cuu_dinh_muc.html](Tra_cuu_dinh_muc.html)** để tra cứu trên máy tính. Tệp chứa toàn bộ ứng dụng và dữ liệu, có thể dùng khi không có Internet. Cần mạng khi mở văn bản gốc trên website cơ quan ban hành.
 
-> Dataset hiện tại **không sử dụng 36/VBHN-BXD hoặc bộ PDF Thông tư 12/2021/TT-BXD làm đầu vào build**. Thư mục `source_vbhn36/` và các PDF 2021 nếu còn trong project chỉ là dữ liệu lịch sử, bị loại khỏi pipeline hiện hành.
+Ứng dụng mặc định mở **TT38 + TT85** và ghi “Xem trước” trước ngày **15/01/2027** theo giờ Việt Nam. Chọn **TT38 gốc** để tra theo 08 phụ lục TT38 đã thay thế theo CV 9947/BXD-VPB. Tab **TT85** cho phép tìm trong 45 mục sửa đổi và xem Điều 3 về chuyển tiếp. Khi lập hồ sơ cần đối chiếu văn bản chính thức và thời điểm áp dụng.
+
+## Lưu hẳn trên iPhone và Android
+
+Chỉ chép **[Dinh_muc_TT85.html](Dinh_muc_TT85.html)** vào điện thoại. Trên iPhone, lưu vào **Tệp**. Trên Android, lưu vào **Tải xuống**. Chạm tệp để mở và tra cứu ngoại tuyến.
+
+- Khi có ô tìm kiếm, nhập mã hoặc tên công tác.
+- Khi trình xem không chạy JavaScript, chạm **Tìm mã hoặc từ khóa** rồi dùng bàn phím ngay trong tệp. Gõ **AC43210** để tra AC.43210, **BETONG** để tìm bê tông, **COC** để tìm cọc hoặc **27** để tìm Bảng 2.7. Chạm vào mã hoặc tên công tác để hiện bảng ngay trong tệp. Chọn **Quay lại** để tiếp tục xem danh sách đang tìm. Bàn phím này nhận tối đa 8 ký tự, tìm theo đầu mã, từ đơn và một số cụm từ thông dụng, bỏ dấu và khoảng trắng.
+- Cũng có thể chạm phụ lục → đầu mã → khoảng mã → bảng cần đọc. Vuốt ngang trong bảng rộng để xem các cột còn lại.
+- Chọn **TT38 + TT85**, **Chỉ TT85** hoặc **TT38 gốc** ngay đầu danh mục. Cuối danh mục có quy định chuyển tiếp và 45 mục sửa đổi, bổ sung.
+
+### Tìm bằng kính lúp trong PDF
+
+Mở [Tra_cuu_TT85.pdf](output/pdf/Tra_cuu_TT85.pdf), chạm kính lúp và nhập mã đầy đủ hoặc cụm từ tiếng Việt có dấu. Mỗi trang có dải chỉ mục chứa cả mã ghép từ hàng và hậu tố cột. Bản PDF xếp TT85 trước, giữ TT38 gốc để so sánh. Chạm dải cam trên các trang TT38 được đánh dấu để đến trang sửa đổi. Muốn tạo lại PDF, cài ReportLab cùng PyMuPDF và chạy `python scripts/build_phone_pdf.py`.
+
+### Chuyển tệp qua Wi-Fi một lần (tùy chọn)
+
+1. Kết nối hai thiết bị cùng Wi-Fi tin cậy. Trên máy tính Windows, bấm đúp **[Mo_tren_dien_thoai.cmd](Mo_tren_dien_thoai.cmd)**. Để chọn sẵn **Tải tệp dùng ngoại tuyến**.
+2. Quét QR, xác nhận tải về và lưu tệp vào điện thoại. Đóng cửa sổ sau khi tải xong. Từ lần sau mở bản đã lưu, không cần máy tính. Tùy chọn **Xem qua Wi-Fi** chỉ dành cho việc xem trực tiếp.
+3. Nếu không kết nối được, thử địa chỉ mạng khác trong danh sách. Một số mạng khách tách thiết bị hoặc tường lửa có thể chặn kết nối. Máy tính cần Python, Tkinter và ReportLab để tạo QR. Có thể dùng `python -m pip install reportlab` nếu máy khác thiếu thư viện này.
+
+Mỗi lần chạy tạo đường dẫn mới. Máy chỉ phục vụ hai bản HTML qua đường dẫn tạm, không liệt kê thư mục và không đưa dữ liệu lên dịch vụ công cộng.
+
+## Dữ liệu cập nhật
+
+- [Thông tư 85/2026/TT-BXD](https://chinhphu.vn/?docid=220564&pageid=27160&typegroupid=6) ngày 30/11/2026 có hiệu lực từ 15/01/2027. [PDF Bộ Xây dựng](https://moc.gov.vn/Images/FileVanBan/BXD_85-2026-TT-BXD_30112026.pdf) có 84 trang. Bản trong thư mục có SHA-256 `40753cdaa7b6936344d140e9d78ac12f0fa59987c640fa30d2e67665c8c5f6c2`. Hai tệp khác nhau ở mức byte, kết quả đối chiếu văn bản, vị trí từ và ảnh kết xuất khớp 84/84 trang.
+- Phụ lục I, II, III, IV của TT85 lần lượt cập nhật PL2, PL4, PL6, PL7 của TT38. Bộ lọc theo thứ tự phụ lục TT38. Chi tiết chỉ rõ PDF và trang chứa bảng, kèm căn cứ TT85 nếu chỉ thay hướng dẫn.
+- 114 bảng TT85 gồm 35 bảng công tác và 79 bảng cấp phối (1.164 dòng). 1.311 mã hoặc nhóm chưa có trong chỉ mục cũ được bổ sung. 30 mục trùng được thay trong chế độ cập nhật. Các con số này đếm mục tra cứu của ứng dụng, bao gồm nhóm, mã hàng và mã chi tiết.
+- Tổng sau cập nhật là **15.143 mã/bảng duy nhất** và 15.146 kết quả. Ví dụ tra `AC.43210`, `C5111`, `AF.88410`, `MO.01502`, `SE.47334`, `11.14111` và `12.10285`.
+- `scripts/build_tt85.py` trích xuất tệp **Thông tư 85, sửa đổi, bổ sung Thông 38 về_ĐMXD.pdf** thành `data/tt85.json`, giữ riêng bộ gốc TT38. Khi nạp bản mới, `app.js` thay mã trùng, gắn hướng dẫn và cập nhật tên Chương III của PL6. Liên kết chứa `&tt=38` mở lại bản TT38.
 
 ## Căn cứ pháp lý
 
@@ -10,9 +39,9 @@
 - Công văn 9947/BXD-VPB — ngày 29/06/2026, thay thế Phụ lục I đến VIII đã phát hành kèm theo Thông tư 38/2026/TT-BXD.
 - Trang văn bản Bộ Xây dựng: `https://moc.gov.vn/pl/Pages/ChiTietVanBan.aspx?TypeVB=1&vID=742`.
 
-## Nguồn build hiện hành
+## Nguồn TT38/CV9947
 
-Pipeline chỉ đọc 08 file trong `source_tt38_9947/`:
+Dữ liệu nền lấy từ 08 file trong `source_tt38_9947/`:
 
 1. `PL1-TT38-9947.pdf` — 3,125,562 bytes — SHA-256 `9a6b29a3021377d7fb714b89ed3f678ba31b1c86d0fe13f6b1e8566c3e78292e`
 2. `PL2-TT38-9947.pdf` — 8,808,217 bytes — SHA-256 `454ad108280159d4b041753efef0e248a989be02b26f8d1076eea19c42dd44fb`
@@ -38,7 +67,7 @@ Chi tiết provenance được lưu tại `source_tt38_9947/SOURCE.md`. Ngày 07
 
 PL8 tra theo toàn bộ số bảng chính thức: `Bảng 1.1`, `Bảng 2.1` đến `Bảng 2.26`, cùng 06 bảng chữ `Bảng DD1`, `Bảng CN1`, `Bảng CN2`, `Bảng TL1`, `Bảng HTKT1`, `Bảng HTKT2`.
 
-## Database hiện tại
+## Dữ liệu nền TT38 trước khi áp dụng TT85
 
 Kết quả full rebuild từ 08 PDF TT38/CV9947:
 
@@ -61,7 +90,7 @@ Các mã runtime có nhiều occurrence được giữ riêng chỉ còn: `BD.29
 - `data/details-PL1.json` ... `data/details-PL8.json`: text trang và bảng hình học.
 - `scripts/build_index.py`: đọc 08 PDF TT38/CV9947, tạo record thô và checksum.
 - `scripts/build_structured_data.py`: nhận dạng bảng theo geometry PDF, căn các dòng hao phí theo tọa độ dọc, phục hồi mã đầy đủ từ hậu tố cột + context subgroup, ưu tiên provenance bảng khi va chạm text/mục lục, chuẩn hóa title cho cả mã gốc và mã đầy đủ, chuẩn hóa chương và tạo runtime data.
-- `scripts/build_standalone_html.py`: đóng gói toàn bộ ứng dụng vào `Tra_cuu_dinh_muc.html`.
+- `scripts/build_standalone_html.py` đóng gói hai bản độc lập. `Tra_cuu_dinh_muc.html` dùng JSON dạng văn bản. `Dinh_muc_TT85.html` dùng dữ liệu nén zlib và giải nén từng phần bằng DecompressionStream. Cả hai tệp đều nhúng danh mục HTML do scripts/direct_book.py tạo. Danh mục dùng các điều khiển HTML gốc và chỉ được thay bằng giao diện tìm kiếm sau khi ứng dụng nạp thành công.
 
 ## Rebuild database
 
@@ -69,6 +98,8 @@ Các mã runtime có nhiều occurrence được giữ riêng chỉ còn: `BD.29
 pip install -r requirements.txt
 python scripts/build_index.py
 python scripts/build_structured_data.py --workers 8
+python scripts/build_tt85.py
+python scripts/build_standalone_html.py
 ```
 
 Parser khóa `PyMuPDF==1.28.0`. Dữ liệu được lấy từ text-layer và hình học bảng PDF, không OCR.
@@ -85,11 +116,13 @@ Không dùng `--reuse-details` khi thay bộ PDF nguồn.
 
 ```bash
 python -m py_compile scripts/build_index.py scripts/build_structured_data.py scripts/build_standalone_html.py
-python -m unittest tests/test_data_regression.py
+python -m unittest discover -s tests
 node tests/test_app_logic.js
 python scripts/build_standalone_html.py
 python tests/smoke_standalone.py
 ```
+
+Khi có Playwright, WebKit và Chrome, chạy `node tests/mobile.js` để kiểm thử mô phỏng hai điện thoại. Có thể truyền URL ứng dụng làm đối số đầu tiên.
 
 ## Chạy local
 
@@ -101,7 +134,7 @@ Mở `http://localhost:3000`.
 
 ## Nguyên tắc sử dụng
 
-- Luôn rebuild từ `source_tt38_9947/`; không fallback sang `source_vbhn36/` hay PDF 2021.
+- Dùng `source_tt38_9947/` cho bản gốc và PDF TT85 cho lớp sửa đổi; không fallback sang `source_vbhn36/` hay PDF 2021.
 - Mã đầy đủ như `CA.11110` được suy ra có cấu trúc từ mã hàng + hậu tố chính thức ở cột bảng, kèm `baseCode`, hậu tố, cột nguồn và phương pháp mapping để audit lại.
 - Không tự sửa mã hoặc số liệu nghi ngờ trong tài liệu nguồn; chỉ cảnh báo để đối chiếu.
 - Khi dùng cho hồ sơ chính thức, vẫn cần kiểm tra văn bản và tài liệu pháp lý có hiệu lực tại thời điểm áp dụng.

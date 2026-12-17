@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b5cab">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Định mức TT85">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="description" content="Tra cứu nhanh định mức xây dựng TT38 & TT85/2026/TT-BXD cho iPhone và Android.">
+  <title>Định mức TT85 · Bản Mobile</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="stylesheet" href="mobile.css">
+</head>
+<body>
+  <section class="no-js-fallback">
+    <div class="no-js-card">
+      <h1>Tra cứu Định mức Xây dựng (TT38 &amp; TT85)</h1>
+      <p>Trình xem hiện tại đang tắt JavaScript nên không dùng được ô tìm kiếm bàn phím thật. Hãy mở bằng <b>Safari</b> (iPhone) hoặc <b>Chrome</b> (Android).</p>
+    </div>
+  </section>
+
+  <script>document.documentElement.classList.add('has-js');</script>
+
+  <div class="m-app" id="app">
+    <header class="m-header">
+      <div>
+        <div class="m-brand-title">Định mức Xây dựng</div>
+        <div class="m-brand-sub" id="mMeta">TT38/2026 · TT85/2026</div>
+      </div>
+      <div class="ed-switch" role="group" aria-label="Chọn bộ định mức">
+        <button type="button" id="ed85" class="active" data-edition="85">TT38+85</button>
+        <button type="button" id="ed38" data-edition="38">TT38 gốc</button>
+      </div>
+    </header>
+
+    <div class="m-strip" id="mStrip">
+      <span id="mStatus">TT85 có hiệu lực từ 15/01/2027</span>
+      <a id="mSourceUrl" href="https://chinhphu.vn/?docid=220564&amp;pageid=27160&amp;typegroupid=6" target="_blank" rel="noopener noreferrer">Văn bản gốc ↗</a>
+    </div>
+
+    <!-- TAB 1: SEARCH -->
+    <main id="viewSearch" class="m-view active">
+      <div class="search-dock">
+        <div class="search-field">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            id="q"
+            class="search-input"
+            type="search"
+            inputmode="search"
+            enterkeyhint="search"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            aria-label="Tìm mã hiệu hoặc tên công tác"
+            placeholder="Gõ mã (AC43210, 2.7) hoặc tên công tác…"
+          >
+          <button id="qClear" class="search-clear" type="button" aria-label="Xóa tìm kiếm">×</button>
+        </div>
+
+        <div class="pill-row" id="filterPills" role="group" aria-label="Lọc nhanh">
+          <button type="button" class="pill tt85" id="pillChanges" aria-pressed="false">Chỉ TT85</button>
+          <button type="button" class="pill active" data-app="">Tất cả</button>
+          <button type="button" class="pill" data-app="PL1">PL1</button>
+          <button type="button" class="pill" data-app="PL2">PL2</button>
+          <button type="button" class="pill" data-app="PL3">PL3</button>
+          <button type="button" class="pill" data-app="PL4">PL4</button>
+          <button type="button" class="pill" data-app="PL5">PL5</button>
+          <button type="button" class="pill" data-app="PL6">PL6</button>
+          <button type="button" class="pill" data-app="PL7">PL7</button>
+          <button type="button" class="pill" data-app="PL8">PL8</button>
+          <button type="button" class="pill reset" id="pillReset" hidden>Xóa lọc</button>
+        </div>
+      </div>
+
+      <div class="quick-box" id="quickBox">
+        <div id="recentWrap" hidden>
+          <div class="quick-label">Vừa xem</div>
+          <div class="chip-wrap" id="recentChips" style="margin-bottom:10px"></div>
+        </div>
+        <div class="quick-label">Tra nhanh</div>
+        <div class="chip-wrap" id="quickChips">
+          <button type="button" class="qchip" data-q="AC43210">AC.43210 (Cọc RAS)</button>
+          <button type="button" class="qchip" data-q="cát nghiền">Cát nghiền</button>
+          <button type="button" class="qchip" data-q="bê tông">Bê tông</button>
+          <button type="button" class="qchip" data-q="đào đất">Đào đất</button>
+          <button type="button" class="qchip" data-q="cọc">Cọc</button>
+          <button type="button" class="qchip" data-q="ván khuôn">Ván khuôn</button>
+          <button type="button" class="qchip" data-q="cốt thép">Cốt thép</button>
+          <button type="button" class="qchip" data-q="11.14111">Cấp phối 11.14111</button>
+          <button type="button" class="qchip" data-q="Bảng 2.7">Bảng 2.7 (QLDA)</button>
+        </div>
+      </div>
+
+      <div class="res-meta">
+        <span><strong id="resCount">0</strong> kết quả</span>
+        <span id="resRange"></span>
+      </div>
+
+      <div class="res-list" id="resList" aria-live="polite"></div>
+
+      <div class="load-more-wrap" id="loadMoreWrap" hidden>
+        <button type="button" class="load-more-btn" id="loadMoreBtn">Xem thêm kết quả</button>
+      </div>
+    </main>
+
+    <!-- TAB 2: TT85 CHANGES -->
+    <section id="viewChanges" class="m-view page-pad">
+      <div class="card-box">
+        <h2>Thay đổi theo TT85/2026/TT-BXD</h2>
+        <p>Ban hành 30/11/2026, hiệu lực từ 15/01/2027. Chạm vào mã hiệu màu xanh để xem ngay bảng định mức.</p>
+        <details class="d-details amber" id="mTransition">
+          <summary>Điều 3 · Quy định chuyển tiếp</summary>
+        </details>
+        <div class="search-field" style="margin:10px 0 6px">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="noteQ" class="search-input" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Tìm trong 45 mục sửa đổi…">
+          <button id="noteClear" class="search-clear" type="button" aria-label="Xóa">×</button>
+        </div>
+        <div id="mChangeNotes"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: APPENDICES -->
+    <section id="viewApps" class="m-view page-pad">
+      <div id="mAppCards"></div>
+    </section>
+
+    <!-- TAB 4: OFFLINE & INSTALL GUIDE -->
+    <section id="viewOffline" class="m-view page-pad">
+      <div class="card-box">
+        <h2>Dùng như App &amp; Ngoại tuyến 100%</h2>
+        <div class="offline-status" id="offlineStatus">Đang kiểm tra trạng thái ngoại tuyến…</div>
+        <div id="offlineControls" hidden>
+          <button type="button" class="primary-action" id="btnCacheAll">Tải sẵn toàn bộ dữ liệu dùng offline</button>
+          <div class="progress-bar" id="cacheBar" hidden><div class="progress-fill" id="cacheFill"></div></div>
+          <p id="cacheHint" style="margin-top:8px;font-size:12.5px;color:#5a6e82">Tải đủ 8 phụ lục (~8 MB) vào bộ nhớ máy để tra cứu ngay cả khi bật chế độ máy bay.</p>
+        </div>
+      </div>
+
+      <div class="card-box">
+        <h2>Cài ra Màn hình chính trên iPhone</h2>
+        <ol class="step-list">
+          <li>Mở trang này bằng trình duyệt <b>Safari</b>.</li>
+          <li>Chạm nút <b>Chia sẻ</b> (ô vuông có mũi tên lên ở thanh dưới).</li>
+          <li>Chọn <b>Thêm vào MH chính</b> (Add to Home Screen) → bấm <b>Thêm</b>.</li>
+          <li>Mở biểu tượng <b>Định mức TT85</b> vừa tạo → vào mục <b>Offline</b> bấm <b>Tải sẵn toàn bộ dữ liệu</b>. Từ đó dùng bàn phím thật, gõ là ra kết quả ngay, không cần mạng!</li>
+        </ol>
+      </div>
+
+      <div class="card-box">
+        <h2>Cài ra Màn hình chính trên Android</h2>
+        <ol class="step-list">
+          <li>Mở trang này bằng trình duyệt <b>Chrome</b>.</li>
+          <li>Chạm dấu <b>⋮</b> (góc trên phải) → chọn <b>Thêm vào Màn hình chính</b> / <b>Cài đặt ứng dụng</b>.</li>
+          <li>Bấm <b>Tải sẵn toàn bộ dữ liệu</b> ở trên để dùng 100% ngoại tuyến.</li>
+        </ol>
+        <p style="margin-top:10px;font-size:12px;color:#5a6e82">Tác giả dữ liệu: Nguyễn Ngọc Dũng · Phòng QLTK · Khối XD PPP · Sungroup</p>
+      </div>
+    </section>
+
+    <!-- FULL-SCREEN DETAIL SHEET -->
+    <section class="detail-sheet" id="detailSheet" hidden aria-label="Chi tiết định mức">
+      <div class="detail-bar">
+        <button type="button" class="detail-back" id="detailBack">‹ Quay lại</button>
+        <div class="detail-bar-code" id="detailBarCode"></div>
+      </div>
+      <div class="detail-body" id="detailBody"></div>
+    </section>
+
+    <!-- BOTTOM TAB BAR -->
+    <nav class="m-tabbar" aria-label="Điều hướng">
+      <div class="m-tabbar-inner">
+        <button type="button" class="m-tab active" data-tab="search" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span>Tra cứu</span>
+        </button>
+        <button type="button" class="m-tab" data-tab="changes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>TT85</span>
+        </button>
+        <button type="button" class="m-tab" data-tab="apps">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Phụ lục</span>
+        </button>
+        <button type="button" class="m-tab" data-tab="offline">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Cài App</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <div class="m-loading" id="mLoading" role="status" aria-live="polite">
+    <div class="m-loader-box">
+      <div class="m-spin"></div>
+      <div>Đang nạp định mức…</div>
+    </div>
+  </div>
+
+  <script src="mobile.js"></script>
+</body>
+</html>

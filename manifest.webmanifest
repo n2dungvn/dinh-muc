@@ -1,0 +1,26 @@
+{
+  "name": "Tra cứu Định mức Xây dựng TT38 & TT85",
+  "short_name": "Định mức TT85",
+  "description": "Tra cứu nhanh định mức xây dựng TT38/2026 và TT85/2026/TT-BXD dùng bàn phím thật, ngoại tuyến 100%.",
+  "start_url": "./mobile.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f4f7fb",
+  "theme_color": "#0b5cab",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

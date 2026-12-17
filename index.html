@@ -2,18 +2,25 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Tra cứu định mức xây dựng theo Thông tư 38/2026/TT-BXD và Công văn 9947/BXD-VPB">
-  <title>Tra cứu định mức - TT38/2026/TT-BXD</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b5cab">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="description" content="Tra cứu định mức xây dựng TT38/2026/TT-BXD, cập nhật theo TT85/2026/TT-BXD">
+  <title>Tra cứu định mức xây dựng · TT38 và TT85/2026/TT-BXD</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b5cab'/%3E%3Ctext x='32' y='42' text-anchor='middle' font-size='34' font-family='Arial' font-weight='700' fill='white'%3E%C4%90M%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <section class="viewer-help">
+    <h1>Tra cứu định mức xây dựng</h1>
+    <p>Để tra trực tiếp trên điện thoại, lưu và mở tệp <a href="Dinh_muc_TT85.html" download>Dinh_muc_TT85.html</a>.</p>
+  </section>
+  <script>document.documentElement.classList.add('has-js');</script>
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
         <div class="brand-title">TRA CỨU ĐỊNH MỨC XÂY DỰNG</div>
-        <div class="brand-subtitle">Theo Thông tư 38/2026/TT-BXD · 08 phụ lục thay thế theo Công văn 9947/BXD-VPB</div>
+        <div class="brand-subtitle">TT38/2026/TT-BXD · TT85/2026/TT-BXD</div>
       </div>
       <div class="topbar-right">
         <div class="topbar-author">Tác giả: Nguyễn Ngọc Dũng - Phòng QLTK - Khối XD PPP - Sungroup</div>
@@ -24,40 +31,54 @@
 
   <nav class="nav-tabs">
     <div class="container nav-tabs-inner" role="tablist" aria-label="Điều hướng ứng dụng">
-      <button id="tabSearch" class="nav-tab active" data-view="search" role="tab" aria-selected="true" aria-controls="searchView">Tra cứu định mức</button>
-      <button id="tabAppendices" class="nav-tab" data-view="appendices" role="tab" aria-selected="false" aria-controls="appendicesView">Danh mục phụ lục</button>
+      <button id="tabSearch" class="nav-tab active" data-view="search" role="tab" aria-selected="true" aria-controls="searchView">Tra cứu</button>
+      <button id="tabChanges" class="nav-tab" data-view="changes" role="tab" aria-selected="false" aria-controls="changesView">TT85</button>
+      <button id="tabAppendices" class="nav-tab" data-view="appendices" role="tab" aria-selected="false" aria-controls="appendicesView">Phụ lục</button>
       <button id="tabGuide" class="nav-tab" data-view="guide" role="tab" aria-selected="false" aria-controls="guideView">Hướng dẫn</button>
     </div>
   </nav>
 
-  <div class="legal-banner current" role="status">
+  <div class="legal-banner" id="editionBar">
     <div class="container legal-banner-inner">
-      <strong>Dữ liệu theo Thông tư 38/2026/TT-BXD, hiệu lực 01/07/2026.</strong>
-      <span>Database rebuild sạch từ 08 phụ lục I-VIII đã được thay thế theo Công văn 9947/BXD-VPB ngày 29/06/2026; không dùng dữ liệu 36/VBHN-BXD làm đầu vào.</span>
-      <a href="https://moc.gov.vn/pl/Pages/ChiTietVanBan.aspx?TypeVB=1&vID=742" target="_blank" rel="noopener noreferrer">Nguồn Bộ Xây dựng</a>
+      <label class="edition-label">Bộ định mức
+        <select id="edition">
+          <option value="85">TT38 + TT85</option>
+          <option value="38">TT38 gốc</option>
+        </select>
+      </label>
+      <strong id="editionStatus" role="status">TT85 có hiệu lực từ 15/01/2027</strong>
+      <a id="sourcePage" href="https://chinhphu.vn/?docid=220564&amp;pageid=27160&amp;typegroupid=6" target="_blank" rel="noopener noreferrer">Văn bản gốc</a>
     </div>
   </div>
 
   <main class="container main-content">
     <section id="searchView" class="view active" role="tabpanel" aria-labelledby="tabSearch">
       <div class="search-panel">
-        <div class="search-title">Tìm kiếm định mức</div>
+        <div class="search-title"><label for="searchInput">Tìm kiếm định mức</label></div>
         <div class="search-row">
           <div class="search-box-wrap">
             <input
               id="searchInput"
               class="search-input"
               type="search"
+              enterkeyhint="search"
+              spellcheck="false"
+              autocorrect="off"
               autocomplete="off"
               aria-label="Nhập mã hiệu hoặc tên công tác cần tra cứu"
-              placeholder="Nhập mã hiệu, số bảng hoặc tên công tác, ví dụ: CA.11110, AA.11101, Bảng DD1, bê tông..."
+              placeholder="Mã, bảng, tên công tác…"
             >
             <button id="clearSearch" class="clear-btn" type="button" title="Xóa tìm kiếm" aria-label="Xóa nội dung tìm kiếm">×</button>
           </div>
-          <button id="searchButton" class="primary-btn" type="button">Tìm kiếm</button>
+          <button id="searchButton" class="primary-btn" type="button">Tìm</button>
         </div>
 
-        <div class="filter-row">
+        <div class="filter-tools">
+          <button id="filterToggle" class="secondary-btn" type="button" aria-expanded="false" aria-controls="filters">Bộ lọc</button>
+          <label id="changesLabel"><input id="changesOnly" type="checkbox"> Chỉ xem thay đổi TT85</label>
+          <button id="resetFilters" type="button" hidden>Xóa lọc</button>
+        </div>
+        <div class="filter-row" id="filters">
           <label class="filter-field">
             <span>Phụ lục</span>
             <select id="appendixFilter">
@@ -92,6 +113,8 @@
 
         <div class="quick-searches">
           <span>Tra nhanh:</span>
+          <button type="button" data-query="cát nghiền">Cát nghiền</button>
+          <button type="button" data-query="RAS">Cọc RAS</button>
           <button type="button" data-query="bê tông">Bê tông</button>
           <button type="button" data-query="đào đất">Đào đất</button>
           <button type="button" data-query="cọc">Cọc</button>
@@ -132,13 +155,23 @@
           <div class="pagination" id="pagination"></div>
         </section>
 
-        <aside class="detail-pane" id="detailPane">
+        <aside class="detail-pane" id="detailPane" tabindex="-1" aria-label="Chi tiết định mức">
           <div class="detail-empty">
             <div class="detail-empty-icon">⌕</div>
             <strong>Chọn một định mức</strong>
             <span>Thông tin chi tiết và nội dung trang nguồn sẽ hiển thị tại đây.</span>
           </div>
         </aside>
+      </div>
+    </section>
+
+    <section id="changesView" class="view" role="tabpanel" aria-labelledby="tabChanges">
+      <div class="simple-card changes">
+        <h2>Thay đổi theo Thông tư 85/2026/TT-BXD</h2>
+        <p>Ban hành ngày 30/11/2026, có hiệu lực từ 15/01/2027. Xem quy định chuyển tiếp tại Điều 3 trước khi áp dụng cho hồ sơ và hợp đồng.</p>
+        <details id="transition" class="raw-details"><summary>Điều 3 · Quy định chuyển tiếp</summary></details>
+        <input id="noteSearch" class="search-input" type="search" aria-label="Tìm trong nội dung sửa đổi" placeholder="Tìm trong 45 mục, ví dụ hầm đường sắt…">
+        <div id="changeNotes"></div>
       </div>
     </section>
 
@@ -153,16 +186,19 @@
       <div class="simple-card guide-content">
         <h2>Hướng dẫn tra cứu</h2>
         <ol>
+          <li>Lưu <b>Dinh_muc_TT85.html</b> vào điện thoại rồi chạm để mở. Nếu không thấy ô tìm kiếm, chọn phụ lục, đầu mã và khoảng mã để xem bảng.</li>
+          <li>Chọn <b>TT38 + TT85</b> để tra bản cập nhật hoặc <b>TT38 gốc</b> để đối chiếu bản theo Công văn 9947/BXD-VPB. Tab <b>TT85</b> luôn hiển thị các nội dung sửa đổi và Điều 3 về chuyển tiếp.</li>
+          <li>Trên điện thoại, chạm <b>Bộ lọc</b> để mở các lựa chọn. Chạm một kết quả để xem chi tiết, rồi chọn <b>Quay lại kết quả</b>. Vuốt ngang trong bảng rộng để đọc các cột còn lại.</li>
           <li>Nhập mã hiệu định mức hoặc từ khóa tên công tác vào ô tìm kiếm.</li>
           <li>Có thể gõ tiếng Việt có dấu hoặc không dấu.</li>
           <li>Dùng bộ lọc Phụ lục, Loại mã, Dữ liệu bảng và Chương để thu hẹp kết quả.</li>
           <li>Bấm vào một dòng kết quả để xem bảng nguồn. Với mã đầy đủ ghép theo cột, giao diện hiển thị mã hàng gốc, hậu tố và làm nổi bật đúng cột định mức.</li>
-          <li>Phần chi tiết có liên kết mở PDF Chính phủ tại đúng trang; với bảng PL8, các trang liền kề có viện dẫn bảng đang xem sẽ được đưa vào mục hướng dẫn/ghi chú liên quan.</li>
+          <li>Phần chi tiết ghi nguồn bảng và trang PDF. Với mã có thay đổi về hướng dẫn, đọc cả ghi chú TT85 và bảng TT38. Liên kết PDF chính thức cần kết nối Internet.</li>
           <li>Khi mở một mã, địa chỉ sẽ có dạng <code>#code=CA.11110</code>; có thể sao chép URL để mở lại đúng mã đó.</li>
           <li>Phụ lục VIII tra được cả bảng số và bảng chữ, ví dụ <code>Bảng 1.1</code>, <code>Bảng 2.7</code>, <code>Bảng DD1</code>, <code>Bảng CN1</code>, <code>Bảng HTKT2</code>.</li>
         </ol>
         <div class="note-box">
-          Dữ liệu được xây dựng lại từ 08 phụ lục I-VIII của Thông tư 38/2026/TT-BXD theo bản thay thế tại Công văn 9947/BXD-VPB ngày 29/06/2026. Khi lập hồ sơ chính thức vẫn cần đối chiếu văn bản và tài liệu nguồn tại thời điểm áp dụng.
+          Phụ lục I, II, III, IV của TT85 sửa đổi lần lượt các phụ lục II, IV, VI, VII của TT38. Bộ lọc dùng số phụ lục của TT38. Chế độ chỉ xem thay đổi gồm mã mới, bảng sửa đổi và mã có hướng dẫn liên quan. Tra cứu đầy đủ các quy định chung trong tab TT85.
         </div>
       </div>
     </section>
@@ -170,7 +206,8 @@
 
   <footer class="footer">
     <div class="container">
-      <div>Công cụ hỗ trợ tra cứu nhanh dữ liệu theo Thông tư 38/2026/TT-BXD và 08 phụ lục thay thế tại Công văn 9947/BXD-VPB. Khi sử dụng trong hồ sơ chính thức, cần đối chiếu văn bản và tài liệu nguồn hiện hành của Bộ Xây dựng.</div>
+      <div>TT38/2026/TT-BXD · CV 9947/BXD-VPB · TT85/2026/TT-BXD. Khi lập hồ sơ, cần đối chiếu văn bản gốc và quy định chuyển tiếp.</div>
+      <div class="mobile-author">Nguyễn Ngọc Dũng · Phòng QLTK · Khối XD PPP · Sungroup</div>
     </div>
   </footer>
 

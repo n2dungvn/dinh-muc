@@ -1,0 +1,94 @@
+/* The book remains usable when a local viewer disables JavaScript. */
+html:not(.has-js) body > .book { display:block; }
+.has-js .book { display:none; }
+.book { margin:0 auto; max-width:800px; color:#18344f; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; }
+.book header { padding:18px 16px; background:#0b5cab; color:#fff; }
+.book header small { font-size:12px; color:#dfedff; font-weight:600; letter-spacing:.5px; }
+.book h1 { margin:3px 0 0; font-size:clamp(19px,5.3vw,25px); line-height:1.3; }
+.book > input { position:absolute; width:1px; height:1px; opacity:0; }
+.book nav { display:grid; grid-template-columns:1.25fr 1fr 1fr; padding:6px 9px; gap:5px; background:white; border-bottom:1px solid #dde5ed; }
+.book nav label { text-align:center; padding:12px 2px; border-radius:7px; font-size:14px; font-weight:600; cursor:pointer; }
+#merged:checked ~ nav [for=merged], #changes:checked ~ nav [for=changes], #original:checked ~ nav [for=original] { background:#e0efff; color:#064e95; }
+#merged:focus-visible ~ nav [for=merged], #changes:focus-visible ~ nav [for=changes], #original:focus-visible ~ nav [for=original] { outline:2px solid #0b5cab; }
+#merged:checked ~ .shelf .old, #changes:checked ~ .shelf .old,
+#changes:checked ~ .shelf :is(.volume,.family,.range,.entry):not(.changed),
+#original:checked ~ .shelf :is(.new,.update),
+#original:checked ~ .shelf .bn:not(.source) { display:none!important; }
+.book .shelf { padding:0 10px 20px; }
+.book .effective { margin:0 -10px; padding:8px 14px; font-weight:600; font-size:13px; color:#725100; background:#fff3cf; }
+.book .tip { margin:12px 4px; font-size:13px; color:#465b71; }
+.book details { min-width:0; }
+.book summary { position:relative; display:block; list-style:none; min-height:46px; padding:13px 29px 13px 12px; font-weight:600; cursor:pointer; overflow-wrap:anywhere; }
+.book summary::-webkit-details-marker { display:none; }
+.book summary::after { content:'+'; position:absolute; top:50%; right:10px; transform:translateY(-50%); color:#1267ad; font-weight:400; font-size:20px; }
+.book details[open] > summary::after { content:'−'; }
+.book details[open] > summary { background:#eaf4ff; color:#064988; }
+.book .volume { background:white; border:1px solid #d7e1ec; border-radius:10px; margin-bottom:8px; overflow:hidden; }
+.book .volume > summary { padding:12px 29px 12px 65px; font-size:16px; }
+.book .volume > summary b { position:absolute; left:10px; top:50%; transform:translateY(-50%); background:#e7f2ff; color:#07599d; padding:10px 0; width:46px; border-radius:7px; font-size:14px; text-align:center; }
+.book .volume[open] > summary b { color:#fff; background:#0b5cab; }
+.book .volume summary small { display:block; color:#597087; font-size:13px; font-weight:400; margin-top:2px; }
+.book .family, .book .range, .book .entry { border-top:1px solid #dce6f0; }
+.book .family > summary b { color:#07599d; margin-right:5px; }
+.book .family[open] > summary { background:#145f9d; color:#fff; }
+.book .family[open] > summary b, .book .family[open] > summary::after { color:#fff; }
+.book .range > summary { padding-left:17px; font-size:14px; }
+.book .entry { display:block; padding:13px 29px 13px 17px; font-size:14px; line-height:1.45; }
+.book :is(.entry,.sheet-title) span { display:block; margin-top:3px; font-weight:500; }
+.book :is(.entry,.sheet-title) b { color:#045ca2; font-size:15px; }
+.book em { color:#076255; background:#e2f5f0; font-size:11px; font-style:normal; padding:2px 5px; margin-left:6px; border-radius:4px; white-space:nowrap; }
+.book .inside { padding:10px; }
+.book h3 { font-size:14px; margin:15px 0 6px; color:#07599d; }
+.book .inside small { font-weight:600; color:#586b7f; }
+.book .code-list { margin:8px 0; color:#174775; font-size:13px; line-height:1.75; overflow-wrap:anywhere; }
+.book .bn { margin:8px 0; border-radius:7px; border:1px solid #dbe3ec; }
+.book .bn summary { font-size:14px; }
+.book .bn div,.book .bn p { margin:0; padding:10px; white-space:pre-line; overflow-wrap:anywhere; }
+.book .bn:not(.source) { background:#fff9e8; border-color:#f3e0a4; }
+.book .unit { font-weight:600; font-size:14px; }
+.book .caution { background:#fff3cd; padding:7px; font-size:13px; }
+.book .bx { overflow:auto; max-height:65vh; margin:10px 0; border:1px solid #cddaea; border-radius:6px; -webkit-overflow-scrolling:touch; }
+.book table { border-collapse:separate; border-spacing:0; font-size:13px; min-width:100%; line-height:20px; font-variant-numeric:tabular-nums; }
+.book td,.book th { padding:7px; white-space:pre; vertical-align:top; border-bottom:1px solid #dde6ed; border-right:1px solid #dde6ed; }
+.book th { background:#eaf3fc; font-weight:600; text-align:left; min-width:64px; white-space:pre-line; }
+.book .bc th { color:#0658a0; background:#e6f6f3; white-space:pre; }
+.book tr:nth-child(even) td { background:#f6f9fc; }
+.book .new td { white-space:normal; min-width:66px; }
+.book .new td:first-child, .book .new th:first-child { min-width:115px; }
+.book .new table { width:100%; }
+.book .new th { overflow-wrap:normal; }
+.book footer { text-align:center; color:#556b7e; font-size:12px; margin:20px 0; }
+.book .finder { background:#fff; margin:12px 0; border:1.5px solid #2470ac; border-radius:10px; overflow:hidden; }
+.finder > summary { font-size:16px; color:#06599c; }
+.finder form { padding:0 7px 7px; }
+.finder form > p { font-size:13px; margin:9px 4px; }
+.finder form > input { position:absolute; opacity:0; width:1px; height:1px; pointer-events:none; }
+.finder .query { display:flex; gap:8px; align-items:center; padding:5px 3px; background:#f1f6fa; border-radius:5px; }
+.query span { flex:1; padding-left:9px; color:#0b4d88; font-size:20px; letter-spacing:2px; }
+#blank0:checked ~ .query span::before { content:'Nhập mã hoặc từ'; font-size:15px; color:#62758a; letter-spacing:0; }
+.query button,.last-del { font-size:14px; border:0; color:#095495; background:white; padding:10px; border-radius:5px; }
+.kb,.last-del,#blank0:checked ~ .matches { display:none; }
+.kb > div { margin:5px 0; display:flex; gap:3px; justify-content:center; }
+.kb label { display:grid; place-items:center; flex:1; max-width:10.3%; min-width:0; background:#eff4fa; border:1px solid #d6e1ee; border-radius:5px; font-size:16px; font-weight:600; height:40px; cursor:pointer; touch-action:manipulation; }
+.kb > div:first-child label,.kb .del { background:#d6e9fc; color:#084b82; }
+.kb label:active { background:#07599d; color:white; }
+.kb .del { flex:1.5; max-width:16%; }
+.matches { max-height:48vh; overflow-y:auto; overscroll-behavior:contain; }
+.matches label { display:block; border-top:1px solid #d6e1ee; padding:12px 24px 12px 6px; color:#243746; line-height:1.5; font-size:14px; }
+.matches label b { display:inline-block; color:#035a9f; margin-right:4px; }
+.book label { cursor:pointer; touch-action:manipulation; }
+.matches label,.book .entry { min-height:46px; position:relative; overflow-wrap:anywhere; }
+.matches label::after,.book .entry::after { content:'›'; position:absolute; top:50%; right:7px; transform:translateY(-50%); font-size:22px; color:#1267ad; }
+.matches label:active,.book .entry:active { background:#e1f0ff; }
+.matches .term summary { color:#075981; background:#f3f8fc; border-top:1px solid #dae7f0; padding:10px; min-height:42px; }
+.matches .term summary::before { content:'Từ khóa · '; font-weight:400; }
+#changes:checked ~ .shelf .matches :is(.term,label):not(.changed) { display:none!important; }
+.book .pick { position:fixed; top:0; left:0; width:1px; height:1px; opacity:0; pointer-events:none; margin:0; }
+.book .sheet { display:none; position:fixed; inset:0; z-index:20; background:#fff; overflow:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+.book .pick:checked + .sheet { display:block; }
+.book .sheet-bar { display:flex; align-items:center; justify-content:space-between; background:#0b5cab; color:white; position:sticky; top:0; z-index:1; padding:env(safe-area-inset-top) max(14px,env(safe-area-inset-right)) 0 max(6px,env(safe-area-inset-left)); }
+.book .sheet-bar label { padding:14px 10px; font-size:16px; font-weight:600; }
+.book .sheet-bar small { font-size:13px; }
+.book .sheet .inside { margin:0 auto; max-width:850px; padding:14px max(12px,env(safe-area-inset-right)) max(25px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
+.book .sheet-title { padding-bottom:10px; border-bottom:1px solid #dae7f0; }
+.book .sheet-title b { font-size:17px; }

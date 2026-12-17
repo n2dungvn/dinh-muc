@@ -11,6 +11,16 @@ global.window = {
 
 vm.runInThisContext(fs.readFileSync('app.js', 'utf8'));
 
+// An embedded viewer can block both history changes and fragment navigation.
+// Selecting a result must still let showDetail continue rendering the table.
+const normalWindow = global.window;
+const blocked = () => { throw new Error('Navigation prohibited in preview'); };
+global.window = {history:{pushState:blocked,replaceState:blocked},
+  location:{get hash() {return '';},set hash(value) {blocked();}}};
+assert.doesNotThrow(() => setDeepLink({code:'AC.43210'}, true));
+assert.doesNotThrow(() => setDeepLink({code:'CA.11110'}, false));
+global.window = normalWindow;
+
 const chapters = ['CHƯƠNG IX — A', 'CHƯƠNG V — B', 'CHƯƠNG X — C', 'CHƯƠNG I — D'];
 assert.deepStrictEqual(chapters.sort(compareChapters), ['CHƯƠNG I — D', 'CHƯƠNG V — B', 'CHƯƠNG IX — A', 'CHƯƠNG X — C']);
 
@@ -89,4 +99,20 @@ state.appendixMeta.set('PL8', { officialUrl: 'https://datafiles.chinhphu.vn/exam
 const sourceLink = renderSourceLink({ appendix: 'PL8', pdfPage: 20 });
 assert.ok(sourceLink.includes('datafiles.chinhphu.vn/example.pdf#page=20'));
 
+const changes = JSON.parse(fs.readFileSync('data/tt85.json', 'utf8'));
+const updated = mergeEdition(realIndex, changes, true);
+assert.strictEqual(new Set(updated.map(r => r.code)).size, 15143);
+assert.strictEqual(updated.length, 15146);
+assert.strictEqual(updated.filter(r => r.code === 'ML.03201').length, 1);
+assert.strictEqual(updated.find(r => r.code === 'ML.03201').pageId, 'TT85-p31');
+assert.strictEqual(updated.find(r => r.code === 'ML.03204').pageId, 'PL4-p88');
+assert.strictEqual(updated.find(r => r.code === 'MO.01602').change, 'guidance');
+assert.ok(updated.filter(r => r.chapterKey === 'PL6:3').every(r => !r.chapter.includes('ĐÔ THỊ')));
+assert.strictEqual(mergeEdition(realIndex, changes, false), realIndex.records);
+assert.ok(realIndex.records.some(r => r.chapterKey === 'PL6:3' && r.chapter.includes('ĐÔ THỊ')));
+assert.ok(!realIndex.records.some(r => r.code === 'C5111'));
+state.amendment = changes;
+const ac = updated.find(r => r.code === 'AC.43210');
+assert.ok(renderSourceLink(ac).includes('30112026.pdf#page=4'));
+assert.ok(selectedValues(ac, changes.pages[ac.pageId].tables[0]).includes('3.798'));
 console.log('app logic regression tests: OK');

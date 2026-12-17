@@ -18,9 +18,13 @@ jobs:
         with:
           node-version: '22'
       - name: Python syntax
-        run: python -m py_compile scripts/build_index.py scripts/build_structured_data.py scripts/build_standalone_html.py
+        run: python -m py_compile scripts/*.py
+      - name: Verify the TT85 amendment layer
+        run: |
+          python scripts/build_tt85.py
+          git diff --exit-code -- data/tt85.json
       - name: Data regression tests
-        run: python -m unittest tests/test_data_regression.py
+        run: python -m unittest discover -s tests
       - name: JavaScript logic tests
         run: node tests/test_app_logic.js
       - name: Rebuild standalone HTML
